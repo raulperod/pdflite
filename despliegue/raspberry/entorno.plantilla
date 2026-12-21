@@ -1,0 +1,20 @@
+# Ajustes de PDFLITE en esta Raspberry. Los lee pdflite.service al arrancar.
+#
+# Lo escribe instalar.sh la primera vez. Al volver a instalar solo se agregan las variables que
+# falten: las que ya están no se cambian. Actualizar no lo toca.
+#
+# Después de cambiar algo: sudo systemctl restart pdflite
+
+# Tamaño máximo de cada subida y de cada archivo, en MB (Cloudflare admite 100 por subida).
+MAX_TAMANO_TOTAL_MB=60
+MAX_TAMANO_ARCHIVO_MB=25
+# Páginas máximas de un PDF, y al convertirlo a imágenes (es lo más lento).
+MAX_PAGINAS=600
+MAX_PAGINAS_IMAGENES=100
+MAX_MINIATURAS=200
+# Trabajos a la vez, y cuántos más pueden esperar turno. Cada uno llega a unos 430 MB: si sube
+# esto, suba también MemoryHigh y MemoryMax en la unidad.
+TRABAJOS_SIMULTANEOS=2
+TRABAJOS_EN_ESPERA=4
+# Plazo de cada trabajo, incluida la espera. Cloudflare corta a los 100 segundos.
+SEGUNDOS_POR_TRABAJO=90

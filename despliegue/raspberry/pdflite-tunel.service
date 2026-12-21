@@ -1,0 +1,33 @@
+# Túnel de Cloudflare propio de PDFLITE. Lo instala instalar.sh en /etc/systemd/system; no se
+# edita aquí en la Raspberry. No comparte conector con los otros proyectos de la Pi.
+#
+# No depende de la aplicación: si esta se cae o se actualiza, el túnel sigue y Cloudflare
+# responde «no disponible»; al volver, todo sigue sin tocar nada.
+#
+# El token vive en /etc/pdflite/tunel.token (solo root) y systemd se lo entrega al proceso en
+# una carpeta privada (LoadCredential): no aparece en la línea de órdenes ni en el entorno.
+#
+# --no-autoupdate: lo actualiza apt. --loglevel warn: a nivel info escribiría la dirección de
+# cada petición. --metrics en el 20280 (los otros túneles de la Pi usan otros): /ready da 200
+# solo con conexión a Cloudflare.
+
+[Unit]
+Description=Túnel de Cloudflare de PDFLITE
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=tunel:/etc/pdflite/tunel.token
+ExecStart=/usr/bin/cloudflared --no-autoupdate --loglevel warn --metrics 127.0.0.1:20280 tunnel run --token-file ${CREDENTIALS_DIRECTORY}/tunel
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

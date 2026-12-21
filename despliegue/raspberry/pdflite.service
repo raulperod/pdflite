@@ -1,0 +1,60 @@
+# PDFLITE (la aplicación). La instala instalar.sh en /etc/systemd/system; no se edita aquí en
+# la Raspberry: actualizar.sh la vuelve a copiar. Los ajustes van en /etc/pdflite/entorno.
+#
+# Escucha solo en 127.0.0.1:8011: se entra por el túnel de Cloudflare, que comprueba Access.
+# No guarda documentos: las subidas grandes pasan por TMPDIR, que se vacía en cada arranque.
+# Sin registro de peticiones. Registro de fallos: journalctl -u pdflite
+
+[Unit]
+Description=PDFLITE
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=pdflite
+Group=pdflite
+WorkingDirectory=/opt/pdflite/actual/backend
+EnvironmentFile=/etc/pdflite/entorno
+# Los procesos de trabajo precargan la aplicación: tienen que encontrarla.
+Environment=PYTHONPATH=/opt/pdflite/actual/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=HOME=/var/cache/pdflite
+Environment=TMPDIR=/var/cache/pdflite/tmp
+ExecStartPre=/bin/mkdir -p /var/cache/pdflite/tmp
+ExecStartPre=/usr/bin/find /var/cache/pdflite/tmp -mindepth 1 -delete
+ExecStart=/opt/pdflite/actual/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8011 --no-access-log
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Dos trabajos llegan a unos 430 MB cada uno. Si un PDF pasa del tope, el sistema mata ese
+# proceso y no el servicio entero (OOMPolicy).
+MemoryHigh=1200M
+MemoryMax=1500M
+OOMPolicy=continue
+
+# Endurecido: solo escribe en su caché y solo habla con el propio equipo.
+CacheDirectory=pdflite
+CacheDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

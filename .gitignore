@@ -1,0 +1,39 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# --- Cobertura de tests ---
+.coverage
+coverage.xml
+htmlcov/
+coverage/
+
+# --- Entorno / secretos ---
+.env
+backend/.env
+
+# --- Node / frontend ---
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# --- Sistema / editores ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
+# --- Temporales de PDFLITE ---
+pdflite_*/
+
+# --- Notas de trabajo y datos de cada instalación: no se publican ---
+.impeccable/
+.superpowers/
+docs/superpowers/
+despliegue/raspberry/MI_PI.md

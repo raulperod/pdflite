@@ -1,0 +1,107 @@
+"""Enumeraciones y schemas de respuesta.
+
+Las peticiones llegan como `multipart/form-data` (archivos + campos Form), por
+lo que aqui definimos sobre todo enumeraciones de opciones y los modelos de
+respuesta JSON (info y metadatos).
+"""
+
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+
+# --------------------------------------------------------------------------
+# Enumeraciones de opciones
+# --------------------------------------------------------------------------
+class TamanoPagina(str, Enum):
+    A4 = "a4"
+    CARTA = "carta"
+    AJUSTAR = "ajustar"  # la pagina toma el tamano de la imagen
+
+
+class Orientacion(str, Enum):
+    VERTICAL = "vertical"
+    HORIZONTAL = "horizontal"
+    AUTO = "auto"  # segun la proporcion de la imagen
+
+
+class NivelCompresion(str, Enum):
+    BAJA = "baja"
+    MEDIA = "media"
+    ALTA = "alta"
+
+
+class ModoDivision(str, Enum):
+    RANGOS = "rangos"  # usa el campo "rangos": 1-3,5,8-10
+    INDIVIDUAL = "individual"  # una pagina por archivo
+    CADA_N = "cada_n"  # bloques de N paginas
+
+
+class FormatoImagen(str, Enum):
+    PNG = "png"
+    JPG = "jpg"
+
+
+class Rotacion(int, Enum):
+    GRADOS_90 = 90
+    GRADOS_180 = 180
+    GRADOS_270 = 270
+
+
+class Posicion(str, Enum):
+    SUPERIOR_IZQUIERDA = "superior-izquierda"
+    SUPERIOR_CENTRO = "superior-centro"
+    SUPERIOR_DERECHA = "superior-derecha"
+    CENTRO_IZQUIERDA = "centro-izquierda"
+    CENTRO = "centro"
+    CENTRO_DERECHA = "centro-derecha"
+    INFERIOR_IZQUIERDA = "inferior-izquierda"
+    INFERIOR_CENTRO = "inferior-centro"
+    INFERIOR_DERECHA = "inferior-derecha"
+
+
+class TipoMarca(str, Enum):
+    TEXTO = "texto"
+    IMAGEN = "imagen"
+
+
+# --------------------------------------------------------------------------
+# Schemas de respuesta JSON
+# --------------------------------------------------------------------------
+class InfoPDF(BaseModel):
+    """Metadatos e información general de un PDF."""
+
+    nombre: str
+    numero_paginas: int | None = None
+    tamano_bytes: int
+    tamano_legible: str
+    cifrado: bool
+    titulo: str | None = None
+    autor: str | None = None
+    asunto: str | None = None
+    palabras_clave: str | None = None
+    creador: str | None = None
+    productor: str | None = None
+    fecha_creacion: str | None = None
+    fecha_modificacion: str | None = None
+
+
+class Miniatura(BaseModel):
+    """Una miniatura de página codificada en base64 (data URL PNG)."""
+
+    pagina: int = Field(..., description="Número de página en base 1")
+    ancho: int
+    alto: int
+    rotacion: int = 0
+    ancho_pt: float | None = Field(None, description="Ancho de la página en puntos")
+    alto_pt: float | None = Field(None, description="Alto de la página en puntos")
+    imagen: str = Field(..., description="data URL PNG en base64")
+
+
+class RespuestaMiniaturas(BaseModel):
+    numero_paginas: int
+    miniaturas: list[Miniatura]
+
+
+class RespuestaError(BaseModel):
+    error: str

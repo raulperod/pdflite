@@ -1,0 +1,55 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+
+vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
+import { enviarJSON, enviarYDescargar } from '../api'
+import Cortar from './Cortar.jsx'
+import { buscarHerramienta } from '../herramientas.js'
+
+const mini = (n) => ({
+  numero_paginas: n,
+  miniaturas: Array.from({ length: n }, (_, i) => ({ pagina: i + 1, ancho: 10, alto: 14, rotacion: 0, imagen: 'data:image/png;base64,AA' })),
+})
+const pdf = () => new File([new Uint8Array([37, 80, 68, 70])], 'expediente.pdf', { type: 'application/pdf' })
+const ok = { blob: new Blob(['x']), nombre: 'r.zip', tipo: 'application/zip' }
+
+async function abrir(id, n) {
+  enviarJSON.mockResolvedValueOnce(mini(n))
+  const r = render(<Cortar herramienta={buscarHerramienta(id)} />)
+  fireEvent.change(r.container.querySelector('input[type="file"]'), { target: { files: [pdf()] } })
+  await waitFor(() => expect(r.container.querySelectorAll('.hojas__item')).toHaveLength(n))
+  return r
+}
+
+describe('Cortar', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('dividir: el hueco entre hojas corta (teclado) y el boton dice el resultado', async () => {
+    enviarYDescargar.mockResolvedValue(ok)
+    await abrir('dividir', 6)
+    fireEvent.click(screen.getByRole('button', { name: 'Cortar entre la página 3 y la 4' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cortar entre la página 4 y la 5' }))
+    expect(screen.getByLabelText('Páginas de cada parte (opcional)')).toHaveValue('1-3,4,5-6')
+    fireEvent.click(screen.getByRole('button', { name: 'Cortar en 3 archivos' }))
+    await waitFor(() => expect(enviarYDescargar).toHaveBeenCalled())
+    const fd = enviarYDescargar.mock.calls[0][1]
+    expect(fd.get('modo')).toBe('rangos')
+    expect(fd.get('rangos')).toBe('1-3,4,5-6')
+  })
+
+  it('extraer: marcar hojas escribe las paginas', async () => {
+    enviarYDescargar.mockResolvedValue(ok)
+    await abrir('extraer-paginas', 5)
+    fireEvent.click(screen.getByRole('button', { name: 'Página 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Página 3' }))
+    expect(screen.getByLabelText('Páginas (opcional)')).toHaveValue('2-3')
+    fireEvent.click(screen.getByRole('button', { name: 'Extraer 2 páginas' }))
+    await waitFor(() => expect(enviarYDescargar.mock.calls[0][1].get('paginas')).toBe('2-3'))
+  })
+
+  it('eliminar: no deja borrar todas las paginas', async () => {
+    await abrir('eliminar-paginas', 2)
+    fireEvent.change(screen.getByLabelText('Páginas (opcional)'), { target: { value: '1-2' } })
+    expect(screen.getByRole('button', { name: 'No puedes eliminar todas' })).toBeDisabled()
+  })
+})

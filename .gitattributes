@@ -1,0 +1,8 @@
+# Normaliza finales de linea de forma consistente entre sistemas.
+* text=auto eol=lf
+
+# Scripts de shell SIEMPRE con LF (si no, fallan en Linux/CI con '\r').
+*.sh text eol=lf
+
+# Scripts de PowerShell con CRLF (convencion de Windows).
+*.ps1 text eol=crlf

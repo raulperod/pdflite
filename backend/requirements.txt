@@ -1,0 +1,24 @@
+# --- API ---
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pydantic>=2.7
+pydantic-settings>=2.3
+
+# --- Manipulacion PDF general ---
+# Tope en la siguiente version mayor: pypdf 7 ya rompio una API que usabamos.
+pypdf>=5.1,<8
+# Necesario para el cifrado/descifrado AES de PDFs (proteger / desproteger).
+cryptography>=42.0
+
+# --- Imagenes a PDF ---
+img2pdf>=0.5.1
+Pillow>=10.4
+
+# --- PDF a imagenes / compresion / miniaturas ---
+# <2: la 2.x anade onnxruntime, numpy y modelos (el doble de espacio) que no
+# usamos. Revisar si la rama 1.x deja de recibir correcciones de seguridad.
+PyMuPDF>=1.24,<2
+
+# --- Overlays (marca de agua, numeros de pagina) ---
+reportlab>=4.2
