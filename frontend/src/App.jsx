@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import Tablero from './componentes/Tablero.jsx'
 import VistaHerramienta from './componentes/VistaHerramienta.jsx'
 import Albaranes from './componentes/Albaranes.jsx'
+import Alerta from './componentes/Alerta.jsx'
+import InstalarApp from './componentes/InstalarApp.jsx'
 import { HERRAMIENTAS, buscarHerramienta, buscarPorNumero, coincideHerramienta } from './herramientas.js'
 import { TrabajosProvider } from './trabajos.jsx'
 import { obtenerLimites } from './api'
@@ -40,6 +42,7 @@ export default function App() {
   const [apartadaId, setApartadaId] = useState(null)
   const [filtro, setFiltro] = useState('')
   const [limites, setLimites] = useState(null)
+  const [sinSesion, setSinSesion] = useState(false)
   // Atajos: abrir herramientas con su numero (se pueden desactivar).
   const [atajos, setAtajos] = useState(() => leerPreferencia('pdflite.atajos', true))
   // El inicio arranca con "Lo más usado"; quien despliega todas, las sigue viendo.
@@ -48,6 +51,12 @@ export default function App() {
   const volverRef = useRef(null) // "Volver a abrirla": recibe el foco al cerrar
   const [enfocarVolver, setEnfocarVolver] = useState(false)
   const bufferRef = useRef({ digitos: '', temporizador: null })
+
+  useEffect(() => {
+    const alCaducar = () => setSinSesion(true)
+    window.addEventListener('pdflite:sesion', alCaducar)
+    return () => window.removeEventListener('pdflite:sesion', alCaducar)
+  }, [])
 
   useEffect(() => {
     obtenerLimites().then(setLimites)
@@ -188,6 +197,19 @@ export default function App() {
           </label>
         </header>
 
+        {sinSesion && (
+          <div className="aviso-sesion">
+            <Alerta
+              tipo="error"
+              enfocar={false}
+              accion={{ texto: 'Volver a entrar', onClick: () => window.location.reload() }}
+              onCerrar={() => setSinSesion(false)}
+            >
+              Tu sesión ha caducado o se perdió la conexión. Al volver a entrar se vacía esta página: descarga antes los resultados que quieras conservar.
+            </Alerta>
+          </div>
+        )}
+
         {!activa && (
           <section className="bienvenida" aria-labelledby="vacio-titulo">
             <h1 id="vacio-titulo">¿Qué quieres hacer con tu PDF?</h1>
@@ -239,6 +261,7 @@ export default function App() {
                 <p className="banco__pista">
                   Cada resultado queda también en «Tus resultados», para descargarlo otra vez.
                 </p>
+                <InstalarApp />
                 <label className="interruptor">
                   <input type="checkbox" checked={atajos} onChange={(e) => cambiarAtajos(e.target.checked)} />
                   <span>

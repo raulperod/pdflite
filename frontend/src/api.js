@@ -48,7 +48,9 @@ async function pedir(url, opciones) {
     // siempre sirve por https; en la oficina se entra por http.
     const { protocol, hostname } = window.location
     if (protocol === 'https:' && !esDireccionLocal(hostname)) {
-      throw new Error('Tu sesión ha caducado o se perdió la conexión. Recarga la página para volver a entrar.')
+      // App.jsx lo escucha y ofrece volver a entrar (instalada, no hay boton de recargar).
+      window.dispatchEvent(new Event('pdflite:sesion'))
+      throw new Error('Tu sesión ha caducado o se perdió la conexión. Pulsa «Volver a entrar», arriba.')
     }
     throw new Error('No hay conexión con el servidor. Comprueba que sigue en marcha y vuelve a intentarlo.')
   }
@@ -126,7 +128,7 @@ export function descargarBlob(blob, nombre) {
 // Consulta los limites configurados en el backend.
 export async function obtenerLimites() {
   try {
-    const r = await fetch('/api/limites')
+    const r = await pedir('/api/limites')
     if (!r.ok) return null
     return await r.json()
   } catch {

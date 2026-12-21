@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "PDFLITE",
+  "short_name": "PDFLITE",
+  "description": "Caja de herramientas para trabajar con PDF en tu propio servidor",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#26292c",
+  "theme_color": "#151515",
+  "icons": [
+    { "src": "/iconos/icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/iconos/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -58,6 +58,18 @@ Para usar otro puerto: `-Puerto 8080` en PowerShell o `PUERTO=8080` delante de
 > propio equipo. Para compartirlo, pon delante algo que pida identificarse; la
 > guía de abajo lo hace con Cloudflare Access.
 
+## Instalarla como aplicación
+
+PDFLITE se puede instalar desde el navegador: tiene su icono y su propia ventana, y
+se actualiza con el servidor. Necesita conexión con él, porque es quien procesa los
+PDF. La dirección debe ser `https://` (o `localhost`).
+
+| Dónde | Cómo |
+|---|---|
+| PC con Chrome o Edge | «Instalar PDFLITE», en la pantalla de inicio |
+| Android con Chrome | «Instalar PDFLITE», o el menú del navegador → «Instalar aplicación» |
+| iPhone y iPad | Compartir → «Agregar a inicio» |
+
 ## Publicarlo en una Raspberry Pi
 
 La carpeta [`despliegue/raspberry`](despliegue/raspberry/LEEME.md) trae todo para

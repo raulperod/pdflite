@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { descargarBlob } from '../api'
 import { useTrabajos } from '../trabajos.jsx'
 import Icono from './Icono.jsx'
+import BotonCompartir from './BotonCompartir.jsx'
 import { resumenResultado } from '../logica/formato.js'
 
 // Resultado listo para descargar. Ademas lo deja como albaran en el banco.
@@ -37,6 +38,7 @@ export default function ResultadoDescarga({ resultado, onReiniciar, onOtroArchiv
         <button type="button" ref={descargar} className="boton boton--primario" onClick={() => descargarBlob(resultado.blob, resultado.nombre)}>
           <Icono nombre="ui-descargar" /> Descargar
         </button>
+        <BotonCompartir resultado={resultado} className="boton boton--secundario" />
         {onOtroArchivo ? (
           <>
             <button type="button" className="boton boton--secundario" onClick={onOtroArchivo}>

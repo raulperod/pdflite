@@ -1,6 +1,7 @@
 import { descargarBlob } from '../api'
 import { useTrabajos } from '../trabajos.jsx'
 import { resumenResultado } from '../logica/formato.js'
+import BotonCompartir from './BotonCompartir.jsx'
 
 // Trabajos terminados de esta sesion: quedan a la vista hasta que se descargan.
 export default function Albaranes() {
@@ -19,17 +20,25 @@ export default function Albaranes() {
               <span className="albaran__datos">
                 {t.herramienta} · {resumenResultado(t, t.herramientaId === 'comprimir')}
               </span>
-              <button
-                type="button"
-                className="albaran__descargar"
-                aria-label={`Descargar ${t.nombre}`}
-                onClick={() => {
-                  descargarBlob(t.blob, t.nombre)
-                  marcarDescargado(t.id)
-                }}
-              >
-                Descargar
-              </button>
+              <span className="albaran__acciones">
+                <button
+                  type="button"
+                  className="albaran__descargar"
+                  aria-label={`Descargar ${t.nombre}`}
+                  onClick={() => {
+                    descargarBlob(t.blob, t.nombre)
+                    marcarDescargado(t.id)
+                  }}
+                >
+                  Descargar
+                </button>
+                <BotonCompartir
+                  resultado={t}
+                  className="albaran__descargar"
+                  etiqueta={`Compartir ${t.nombre}`}
+                  onHecho={() => marcarDescargado(t.id)}
+                />
+              </span>
             </li>
           ))}
         </ul>

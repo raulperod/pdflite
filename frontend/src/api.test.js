@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mensajePorEstado, esDireccionLocal, enviarJSON } from './api'
 
-const SESION = 'Tu sesión ha caducado o se perdió la conexión. Recarga la página para volver a entrar.'
+const SESION = 'Tu sesión ha caducado o se perdió la conexión. Pulsa «Volver a entrar», arriba.'
 
 // Simula desde qué dirección se abrió la app y qué responde fetch.
 function simular(host, fetchFalso, protocol = 'https:') {
@@ -66,5 +66,18 @@ describe('servidor ocupado', () => {
     await expect(enviarJSON('info', new FormData())).rejects.toMatchObject({ message: 'Hay muchas tareas.', estado: 503, ocupado: true })
     simular('pdf.ejemplo.com', responde(503, { error: 'No se pudo procesar este archivo.' }))
     await expect(enviarJSON('info', new FormData())).rejects.toMatchObject({ estado: 503, ocupado: false })
+  })
+})
+
+describe('sesion caducada', () => {
+  it('lo anuncia para que la app ofrezca volver a entrar', async () => {
+    const alCaducar = vi.fn()
+    window.addEventListener('pdflite:sesion', alCaducar)
+    simular('pdf.ejemplo.com', () => Promise.reject(new TypeError('Failed to fetch')))
+    await expect(enviarJSON('info', new FormData())).rejects.toThrow(SESION)
+    simular('localhost', () => Promise.reject(new TypeError('Failed to fetch')), 'http:')
+    await expect(enviarJSON('info', new FormData())).rejects.toThrow(/No hay conexión/)
+    expect(alCaducar).toHaveBeenCalledTimes(1)
+    window.removeEventListener('pdflite:sesion', alCaducar)
   })
 })

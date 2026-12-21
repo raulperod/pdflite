@@ -42,3 +42,16 @@ describe('App · atajos de teclado', () => {
     vi.useRealTimers()
   })
 })
+
+describe('App · sesion caducada', () => {
+  it('avisa una sola vez y ofrece volver a entrar', async () => {
+    render(<App />)
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'Volver a entrar' })).not.toBeInTheDocument()
+    act(() => { window.dispatchEvent(new Event('pdflite:sesion')) })
+    act(() => { window.dispatchEvent(new Event('pdflite:sesion')) })
+    expect(screen.getAllByRole('button', { name: 'Volver a entrar' })).toHaveLength(1)
+    // Recargar vacia la lista de resultados: se dice antes.
+    expect(screen.getByText(/descarga antes/i)).toBeInTheDocument()
+  })
+})
