@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//**/.env)",
+      "PowerShell(Get-Content *.env*)",
+
+      "Bash(git reset *--hard*)",
+      "PowerShell(git reset *--hard*)",
+      "Bash(git clean *)",
+      "PowerShell(git clean *)",
+      "Bash(git restore *)",
+      "PowerShell(git restore *)",
+      "Bash(git checkout -- *)",
+      "PowerShell(git checkout -- *)",
+      "Bash(git checkout * -- *)",
+      "PowerShell(git checkout * -- *)",
+      "Bash(git stash drop*)",
+      "PowerShell(git stash drop*)",
+      "Bash(git stash clear*)",
+      "PowerShell(git stash clear*)",
+      "Bash(git push *--force*)",
+      "PowerShell(git push *--force*)",
+      "Bash(git push -f*)",
+      "PowerShell(git push -f*)",
+      "Bash(git push * -f*)",
+      "PowerShell(git push * -f*)",
+
+      "Bash(*desplegar.ps1* -Pi*)",
+      "PowerShell(*desplegar.ps1* -Pi*)",
+      "Bash(gh repo delete*)",
+      "PowerShell(gh repo delete*)"
+    ],
+    "ask": [
+      "Bash(ssh *)",
+      "PowerShell(ssh *)",
+      "Bash(scp *)",
+      "PowerShell(scp *)",
+      "Bash(gh pr merge*)",
+      "PowerShell(gh pr merge*)"
+    ]
+  }
+}
