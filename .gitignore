@@ -37,3 +37,4 @@ pdflite_*/
 .superpowers/
 docs/superpowers/
 despliegue/raspberry/MI_PI.md
+.claude/settings.local.json
