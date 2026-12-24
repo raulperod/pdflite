@@ -42,6 +42,8 @@ CASOS = {
     "/paginas": ([("archivo", _PDF)], {}),
     "/buscar-texto": ([("archivo", _PDF)], {"texto": "x"}),
     "/tachar": ([("archivo", _PDF)], {"marcas": "{\"zonas\": [[1, 0.1, 0.1, 0.1, 0.1]]}"}),
+    "/campos": ([("archivo", _PDF)], {}),
+    "/rellenar": ([("archivo", _PDF)], {"cambios": "{\"palomas\": [{\"pagina\": 1, \"x\": 0.1, \"y\": 0.1, \"w\": 0.1, \"h\": 0.1}]}"}),
     "/miniaturas": ([("archivo", _PDF)], {}),
 }
 _RUTAS = [r.path.removeprefix("/api/pdf") for r in rutas.router.routes if isinstance(r, APIRoute)]

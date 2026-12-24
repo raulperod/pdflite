@@ -154,6 +154,8 @@ sin ellas.
 | `/comprimir` | `archivo`, `nivel` (baja/media/alta/objetivo), `objetivo_mb` (con `objetivo`: cuánto debe pesar como máximo; si no se consigue, sale el más pequeño) | PDF |
 | `/a-imagenes` | `archivo`, `formato` (png/jpg), `dpi` | imagen o **ZIP** |
 | `/proteger` | `archivo`, `contrasena` (nueva) | PDF cifrado (AES-256) |
+| `/campos` | `archivo` | JSON: campos del formulario (tipo, valor y sitio), medidas de las hojas y si lleva una firma electrónica |
+| `/rellenar` | `archivo`, `cambios` (JSON: `campos` `{nombre: valor}`, `textos`, `palomas` y `firmas`, con sus medidas en partes de la hoja), `imagenes` (las firmas), `fijar` | PDF relleno; con `fijar`, los campos ya no se pueden cambiar |
 | `/tachar` | `archivo`, `marcas` (JSON: `zonas` `[[página, x, y, ancho, alto]]` en partes de la hoja y `palabras` `[{"texto", "dentro"}]`) | PDF sin lo marcado; si no se puede asegurar, un error |
 | `/buscar-texto` | `archivo`, `texto`, `dentro` (también dentro de otras palabras) | **JSON** (zonas donde aparece) |
 | `/desproteger` | `archivo`, `contrasena` (actual; sobra si el PDF se abre sin ella) | PDF sin cifrado ni restricciones |

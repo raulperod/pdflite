@@ -18,6 +18,7 @@ from ..modelos.esquemas import (
     Orientacion,
     Posicion,
     RespuestaBusqueda,
+    RespuestaCampos,
     RespuestaMiniaturas,
     RespuestaPaginas,
     Rotacion,
@@ -39,6 +40,7 @@ from ..servicios import (
     miniaturas,
     numeros_pagina,
     proteger,
+    rellenar,
     reordenar,
     rotar,
     tachar,
@@ -346,6 +348,35 @@ async def endpoint_buscar_texto(
 # --------------------------------------------------------------------------
 # Edicion ligera
 # --------------------------------------------------------------------------
+@router.post("/campos", response_model=RespuestaCampos)
+async def endpoint_campos(
+    archivo: UploadFile = File(...),
+    contrasena: str | None = Form(None),
+    ajustes: Ajustes = Depends(obtener_ajustes),
+):
+    datos = await _leer_un_pdf(archivo, ajustes)
+    return await ejecutar(rellenar.leer_campos, datos, ajustes, _norm(contrasena))
+
+
+@router.post("/rellenar")
+async def endpoint_rellenar(
+    archivo: UploadFile = File(...),
+    cambios: str = Form(..., max_length=1_000_000),
+    imagenes: list[UploadFile] = File([]),
+    fijar: bool = Form(True),
+    contrasena: str | None = Form(None),
+    ajustes: Ajustes = Depends(obtener_ajustes),
+):
+    datos = await _leer_un_pdf(archivo, ajustes)
+    if len(imagenes) > 10:
+        raise ParametroInvalido("Caben 10 firmas distintas como mucho.")
+    firmas = [(await leer_imagen(i, ajustes))[0] for i in imagenes]
+    validar_tamano_total([len(datos), *map(len, firmas)], ajustes)
+    return await _responder_pdf(
+        f"{_nombre_base(archivo)}_rellenado.pdf", rellenar.rellenar_pdf, datos, cambios, firmas, fijar, ajustes, _norm(contrasena)
+    )
+
+
 @router.post("/marca-agua")
 async def endpoint_marca_agua(
     archivo: UploadFile = File(...),

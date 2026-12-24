@@ -13,6 +13,7 @@ const RUTAS = {
   proteger: 'M14 22v-6a10 10 0 0 1 20 0v6h4v21H10V22z M19 22h10v-6a5 5 0 0 0-10 0z M22 29h4v8h-4z',
   desproteger: 'M15 11a10 10 0 1 1 0 20 10 10 0 0 1 0-20z M15 17a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M24 18.5h20v5h-4v6h-5v-6H24z',
   tachar: 'M6 8h30v4H6z M6 18h36v11H6z M6 35h24v4H6z',
+  rellenar: 'M6 6h26v5H11v28h26V28h5v16H6z M39 6l5 5-18 18-7 2 2-7z',
   'marca-agua': 'M18 4h12v14H18z M10 20h28v8H10z M6 30h36v6H6z M10 40h28v4H10z',
   'numeros-pagina': 'M7 9h34v19H7z M11 14v10h7V14z M21 14v10h6V14z M30 14v10h7V14z M14 30h20v13H14z',
   insertar: 'M10 5h20l8 8v30H10z M22 18v6h-6v4h6v6h4v-6h6v-4h-6v-6z',
@@ -30,6 +31,7 @@ const RUTAS = {
   'ui-descargar': 'M19 4h10v15h9L24 34 10 19h9z M6 36h36v6H6z',
   'ui-alerta': 'M24 4 45 42H3z M22 17v13h4V17z M22 33v4h4v-4z',
   'ui-hecho': 'M18 34 6 22l4-4 8 8L38 6l4 4z',
+  'ui-mover': 'M24 3l8 9h-5v9h9v-5l9 8-9 8v-5h-9v9h5l-8 9-8-9h5v-9h-9v5l-9-8 9-8v5h9v-9h-5z',
   'ui-lupa': 'M20 5a15 15 0 1 0 8.9 27.1L39 42.2l3.2-3.2-10.1-10.1A15 15 0 0 0 20 5z M20 10a10 10 0 1 1 0 20 10 10 0 0 1 0-20z',
 }
 

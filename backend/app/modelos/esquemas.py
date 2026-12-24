@@ -133,5 +133,37 @@ class RespuestaBusqueda(BaseModel):
     sin_texto: list[int] = Field(..., description="Páginas que son solo imagen")
 
 
+class ParteCampo(BaseModel):
+    """Un hueco de un campo, en partes (0 a 1) de la hoja como se ve."""
+
+    pagina: int
+    x: float
+    y: float
+    w: float
+    h: float
+    estado: str | None = Field(None, description="Valor del campo con esta casilla marcada")
+
+
+class CampoPDF(BaseModel):
+    nombre: str
+    etiqueta: str
+    tipo: str = Field(..., description="texto, casilla, opcion, lista o firma (sin firmar)")
+    valor: str | list[str]
+    opciones: list[tuple[str, str]] = Field([], description="[lo que guarda, lo que enseña]")
+    multilinea: bool = False
+    varias: bool = False
+    editable: bool = False
+    solo_lectura: bool = False
+    maximo: int | None = None
+    partes: list[ParteCampo]
+
+
+class RespuestaCampos(BaseModel):
+    campos: list[CampoPDF]
+    hojas: list[tuple[float, float]] = Field(..., description="Ancho y alto de cada hoja, en puntos")
+    firmado: bool = Field(..., description="Lleva una firma electrónica, que se invalida al cambiarlo")
+    xfa: bool = Field(..., description="Formulario que solo entiende Adobe Reader")
+
+
 class RespuestaError(BaseModel):
     error: str

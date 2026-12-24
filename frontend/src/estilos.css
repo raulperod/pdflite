@@ -617,3 +617,47 @@ select.control { appearance: none; background-image: linear-gradient(45deg, tran
 @media (max-width: 900px) {
   .tachar { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------------- Rellenar y firmar ---------------- */
+.rellenar__marco { overflow-x: auto; padding: 0 0 14px; }
+.lienzo--rellenable { container-type: inline-size; cursor: default; touch-action: auto; }
+.lienzo--poniendo, .lienzo--poniendo * { cursor: copy; }
+/* Los campos del PDF tapan lo que la hoja traía escrito debajo */
+.hueco { position: absolute; margin: 0; padding: 0 .25em; min-width: 0; border: 1px solid var(--tinta-2); border-radius: 0; background: var(--resalte); color: var(--tinta); font-family: Helvetica, Arial, sans-serif; line-height: 1.2; resize: none; }
+.hueco:focus-visible { outline: 3px solid var(--trazo); outline-offset: 1px; box-shadow: 0 0 0 5px var(--tinta); z-index: 1; }
+.hueco:read-only:not(select, .hueco--casilla, .hueco--firma), .hueco:disabled { background: var(--apagado-fondo); }
+.hueco--casilla { padding: 0; accent-color: var(--tinta); }
+.hueco--firma { border-style: dashed; border-width: 2px; background: var(--resalte); font-weight: 600; cursor: pointer; overflow: hidden; }
+.puesto { position: absolute; margin: 0; padding: 0; border: 0; background: transparent; color: #000; cursor: move; touch-action: none; }
+.puesto svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+.puesto:hover, .puesto--elegido { outline: 2px dashed var(--tinta-2); outline-offset: 2px; }
+.puesto:focus-visible, .puesto:has(:focus-visible) { outline: 3px solid var(--tinta); outline-offset: 2px; box-shadow: 0 0 0 2px var(--trazo); }
+.puesto:not(.puesto--elegido):not(:focus-visible) .zona__esquina { display: none; }
+/* El hueco crece con lo escrito: el texto invisible da la medida */
+.puesto--texto { display: grid; cursor: text; touch-action: auto; font-family: Helvetica, Arial, sans-serif; line-height: 1.2; white-space: pre; }
+.puesto--texto > .puesto__medida, .puesto--texto > textarea { grid-area: 1 / 1; font: inherit; white-space: pre; }
+.puesto__medida { visibility: hidden; min-width: 2em; padding-right: .3em; }
+.puesto--texto > textarea { width: 100%; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; color: inherit; }
+.puesto__asa { position: absolute; right: 100%; top: 50%; width: 32px; height: 32px; margin: -16px 6px 0 0; padding: 5px; background: var(--trazo); border: 2px solid var(--tinta); cursor: move; touch-action: none; }
+.puesto__asa .icono { display: block; width: 100%; height: 100%; fill: var(--tinta); }
+.puesto--texto:not(.puesto--elegido) .puesto__asa { opacity: 0; }
+.rellenar__botones { display: flex; flex-wrap: wrap; gap: 10px; }
+.rellenar__botones .boton { padding: 0 16px; }
+.rellenar__botones .boton[aria-pressed="true"], .rellenar__firma[aria-pressed="true"] { background: var(--trazo); }
+.rellenar__firmas { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.rellenar__firmas li { display: flex; align-items: center; gap: 8px; }
+.rellenar__firma { flex: 1; min-width: 0; height: 72px; padding: 8px; background: var(--hoja); border: 2px solid var(--tinta); cursor: pointer; }
+.rellenar__firma:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2px; box-shadow: 0 0 0 7px var(--trazo); }
+.rellenar__firma img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.crear-firma { width: min(620px, 94vw); max-height: 94vh; padding: 0; border: 0; background: var(--banco); color: var(--tinta); }
+.crear-firma::backdrop { background: rgba(21, 21, 21, .74); }
+.crear-firma form { display: flex; flex-direction: column; gap: 18px; padding: 24px; }
+.crear-firma h2 { margin: 0; font: 700 30px var(--cond); text-transform: uppercase; }
+.crear-firma__lienzo { display: block; width: 100%; height: 220px; background: var(--hoja); border: 2px solid var(--tinta); cursor: crosshair; touch-action: none; }
+.crear-firma__nombre { min-height: 72px; font: 34px "Segoe Script", "Snell Roundhand", "Brush Script MT", "Dancing Script", "Apple Chancery", cursive; }
+.crear-firma__foto { display: block; max-width: 100%; max-height: 180px; margin-top: 12px; padding: 12px; background: var(--hoja); border: 1px solid var(--banco-borde); }
+.crear-firma__pie { display: flex; flex-wrap: wrap; gap: 12px; }
+@media (max-width: 900px) {
+  /* En el móvil la hoja entera saldría ilegible: se ve ampliada y se desplaza */
+  .lienzo--rellenable { width: 760px; }
+}

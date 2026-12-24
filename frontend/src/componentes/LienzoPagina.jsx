@@ -1,19 +1,10 @@
 import { useRef, useState } from 'react'
+import { FLECHAS, MINIMO, PASO, desdeEsquinas, entre, estilo, estirar, mover } from '../logica/zonas.js'
 
 // Una pagina en grande sobre la que se dibujan zonas. Las medidas van en partes
 // de la hoja (0 a 1): valen igual con cualquier tamaño de pantalla.
 // zona: { id, x, y, w, h, fija? }. `fija` es el texto buscado: esa zona la puso
 // una busqueda y no se mueve, solo se quita.
-const MINIMO = 0.006
-const PASO = 0.01
-const FLECHAS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
-
-const entre = (v, min, max) => Math.min(Math.max(v, min), max)
-const mover = (z, dx, dy) => ({ x: entre(z.x + dx, 0, 1 - z.w), y: entre(z.y + dy, 0, 1 - z.h), w: z.w, h: z.h })
-const estirar = (z, dx, dy) => ({ x: z.x, y: z.y, w: entre(z.w + dx, MINIMO, 1 - z.x), h: entre(z.h + dy, MINIMO, 1 - z.y) })
-const desdeEsquinas = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) })
-const estilo = (z) => ({ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%` })
-
 export default function LienzoPagina({ pagina, zonas, onCrear, onCambiar, onQuitar, primerNumero = 1 }) {
   const lienzo = useRef(null)
   const gesto = useRef(null) // { tipo, desde, zona }

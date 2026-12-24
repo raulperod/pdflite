@@ -421,21 +421,43 @@ def estampar(escritor: PdfWriter, dibujar: Callable[[int, float, float], bytes])
     Devuelve un PDF de una pagina de ese tamano."""
     _separar_contenidos(escritor)
     for i, pagina in enumerate(escritor.pages):
-        izquierda, abajo, derecha, arriba = _hoja_visible(pagina)
-        ancho, alto = derecha - izquierda, arriba - abajo
-        try:
-            giro = int(pagina.rotation) % 360
-        except (TypeError, ValueError):
-            giro = 0
-        visto = (alto, ancho) if giro in (90, 270) else (ancho, alto)
-        capa = PdfReader(io.BytesIO(dibujar(i, *visto))).pages[0]
-        # De la hoja como se ve a las coordenadas de la pagina sin girar.
-        a, b, c, d, x, y = {
-            90: (0, 1, -1, 0, ancho, 0),
-            180: (-1, 0, 0, -1, ancho, alto),
-            270: (0, -1, 1, 0, 0, alto),
-        }.get(giro, (1, 0, 0, 1, 0, 0))
-        pagina.merge_transformed_page(capa, Transformation((a, b, c, d, x + izquierda, y + abajo)), over=True)
+        ancho, alto, _ = _como_se_ve(pagina)
+        _poner_encima(pagina, PdfReader(io.BytesIO(dibujar(i, ancho, alto))).pages[0])
+
+
+def medidas_vistas(escritor: PdfWriter) -> list[tuple[float, float]]:
+    """Ancho y alto de cada hoja como se ve."""
+    return [_como_se_ve(pagina)[:2] for pagina in escritor.pages]
+
+
+def estampar_paginas(escritor: PdfWriter, capas: dict[int, PageObject]) -> None:
+    """Pone cada capa encima de su pagina; las demas no se tocan. La capa mide lo
+    que dice medidas_vistas."""
+    _separar_contenidos(escritor)
+    for i, capa in capas.items():
+        _poner_encima(escritor.pages[i], capa)
+
+
+def _poner_encima(pagina: PageObject, capa: PageObject) -> None:
+    pagina.merge_transformed_page(capa, _como_se_ve(pagina)[2], over=True)
+
+
+def _como_se_ve(pagina: PageObject) -> tuple[float, float, Transformation]:
+    """Medidas de la hoja como se ve, y como pasar de ella a las coordenadas de la
+    pagina sin girar."""
+    izquierda, abajo, derecha, arriba = _hoja_visible(pagina)
+    ancho, alto = derecha - izquierda, arriba - abajo
+    try:
+        giro = int(pagina.rotation) % 360
+    except (TypeError, ValueError):
+        giro = 0
+    visto = (alto, ancho) if giro in (90, 270) else (ancho, alto)
+    a, b, c, d, x, y = {
+        90: (0, 1, -1, 0, ancho, 0),
+        180: (-1, 0, 0, -1, ancho, alto),
+        270: (0, -1, 1, 0, 0, alto),
+    }.get(giro, (1, 0, 0, 1, 0, 0))
+    return *visto, Transformation((a, b, c, d, x + izquierda, y + abajo))
 
 
 def _hoja_visible(pagina: PageObject) -> tuple[float, float, float, float]:

@@ -18,3 +18,6 @@ globalThis.PointerEvent ??= class PointerEvent extends MouseEvent {
     this.pointerId = datos.pointerId ?? 0
   }
 }
+
+// jsdom no dibuja: sin esto avisa de cada lienzo.
+HTMLCanvasElement.prototype.getContext = () => null

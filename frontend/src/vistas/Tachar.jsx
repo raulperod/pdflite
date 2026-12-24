@@ -4,44 +4,30 @@ import ArchivoElegido from '../componentes/ArchivoElegido.jsx'
 import AperturaPdf from '../componentes/AperturaPdf.jsx'
 import Cargando from '../componentes/Cargando.jsx'
 import Alerta from '../componentes/Alerta.jsx'
+import HojaGrande from '../componentes/HojaGrande.jsx'
 import Icono from '../componentes/Icono.jsx'
 import LienzoPagina from '../componentes/LienzoPagina.jsx'
 import ResultadoDescarga from '../componentes/ResultadoDescarga.jsx'
 import { insistir } from '../logica/cola.js'
+import { usePaginas } from '../logica/usePaginas.js'
 import { sinTildes } from '../herramientas.js'
 import { enviarJSON, enviarYDescargar } from '../api'
 
-const POR_GRUPO = 5 // paginas que da el servidor de una vez
-const inicioDe = (n) => Math.floor((n - 1) / POR_GRUPO) * POR_GRUPO + 1
 const plegar = (t) => sinTildes(t).split(/\s+/).join(' ')
 const cuantas = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
 let siguienteId = 0
 
 export default function Tachar() {
-  const [file, setFile] = useState(null)
-  const [contrasena, setContrasena] = useState('')
-  const [pideClave, setPideClave] = useState(false)
-  const [restringido, setRestringido] = useState(false)
-  const [total, setTotal] = useState(0)
-  const [paginas, setPaginas] = useState({}) // numero -> { pagina, ancho, alto, imagen }
-  const [actual, setActual] = useState(1)
-  const [irA, setIrA] = useState('')
-  const [fallo, setFallo] = useState(null) // grupo de paginas que no llego
+  const doc = usePaginas({ alLimpiar: limpiar })
+  const { file, total, actual, hoja, estado, setEstado, error, setError, turno, reiniciar, datos, ver } = doc
   const [zonas, setZonas] = useState([]) // { id, pagina, x, y, w, h, palabra?, fija? }
   const [palabras, setPalabras] = useState([]) // { id, texto, dentro, veces, otras, marcas, paginas }
   const [sinTexto, setSinTexto] = useState([])
   const [texto, setTexto] = useState('')
   const [dentro, setDentro] = useState(false)
-  const [estado, setEstado] = useState('inicio') // inicio | cargando | listo | buscando | tachando
-  const [error, setError] = useState(null)
   const [resultado, setResultado] = useState(null)
-  const [enfocarSubida, setEnfocarSubida] = useState(false)
 
-  const turno = useRef(0) // cambia con cada archivo: lo que llegue del anterior no vale
-  const pedidos = useRef(new Set()) // grupos en camino
   const porEnfocar = useRef(null)
-
-  useEffect(() => () => { turno.current += 1 }, [])
 
   // El foco va a la zona recien puesta, o a la siguiente si se quito una.
   useEffect(() => {
@@ -51,98 +37,11 @@ export default function Tachar() {
   }, [zonas])
 
   function limpiar() {
-    turno.current += 1
-    pedidos.current = new Set()
-    setPideClave(false)
-    setContrasena('')
-    setRestringido(false)
-    setTotal(0)
-    setPaginas({})
-    setActual(1)
-    setIrA('')
-    setFallo(null)
     setZonas([])
     setPalabras([])
     setSinTexto([])
     setTexto('')
-    setError(null)
     setResultado(null)
-    setEstado('inicio')
-  }
-
-  function reiniciar() {
-    limpiar()
-    setFile(null)
-    setEnfocarSubida(true)
-  }
-
-  function seleccionar(archivos) {
-    limpiar()
-    setEnfocarSubida(false)
-    setFile(archivos[0])
-    abrir(archivos[0], '')
-  }
-
-  function datos(archivo = file, clave = contrasena) {
-    const fd = new FormData()
-    fd.append('archivo', archivo)
-    if (clave) fd.append('contrasena', clave)
-    return fd
-  }
-
-  // Devuelve null si mientras tanto se cambio de archivo.
-  async function pedirGrupo(desde, archivo, clave) {
-    const mio = turno.current
-    const fd = datos(archivo, clave)
-    fd.append('desde', String(desde))
-    pedidos.current.add(desde)
-    try {
-      const r = await insistir(() => enviarJSON('paginas', fd), { seguir: () => mio === turno.current })
-      if (!r || mio !== turno.current) return null
-      setPaginas((prev) => ({ ...prev, ...Object.fromEntries(r.paginas.map((p) => [p.pagina, p])) }))
-      return r
-    } catch (err) {
-      if (mio !== turno.current) return null
-      throw err
-    } finally {
-      if (mio === turno.current) pedidos.current.delete(desde)
-    }
-  }
-
-  async function abrir(archivo = file, clave = contrasena) {
-    setError(null)
-    setEstado('cargando')
-    try {
-      const r = await pedirGrupo(1, archivo, clave)
-      if (!r) return
-      setTotal(r.numero_paginas)
-      setRestringido(Boolean(r.restringido))
-      setPideClave(false)
-      setEstado('listo')
-    } catch (err) {
-      if (err.pideContrasena) setPideClave(true)
-      setError(err.message)
-      setEstado('inicio')
-    }
-  }
-
-  async function ver(n) {
-    setActual(n)
-    const desde = inicioDe(n)
-    if (paginas[n] || pedidos.current.has(desde)) return
-    setFallo(null)
-    try {
-      await pedirGrupo(desde, file, contrasena)
-    } catch (err) {
-      setFallo({ desde, mensaje: err.message })
-    }
-  }
-
-  function irAPagina(e) {
-    e.preventDefault()
-    const n = Number(irA)
-    if (Number.isInteger(n) && n >= 1 && n <= total) ver(n)
-    setIrA('')
   }
 
   // ---------------------------------------------------------------- marcas
@@ -231,7 +130,6 @@ export default function Tachar() {
   const ordenadas = [...zonas].sort((a, b) => a.pagina - b.pagina || a.id - b.id)
   const deEsta = ordenadas.filter((z) => z.pagina === actual)
   const ocupado = estado === 'buscando' || estado === 'tachando'
-  const hoja = paginas[actual]
   let accion = 'Marca algo para tachar'
   if (zonas.length) accion = `Tachar ${cuantas(zonas.length, 'zona', 'zonas')}`
   else if (enteras.length) accion = 'Quitar de los datos ocultos'
@@ -239,20 +137,20 @@ export default function Tachar() {
   return (
     <div className="formulario">
       {file ? (
-        <ArchivoElegido archivo={file} paginas={total || null} restringido={restringido} onCambiar={resultado || ocupado || (error && !total) ? null : reiniciar} />
+        <ArchivoElegido archivo={file} paginas={total || null} restringido={doc.restringido} onCambiar={resultado || ocupado || (error && !total) ? null : reiniciar} />
       ) : (
-        <SubirArchivos acepta="pdf" onSeleccion={seleccionar} enfocar={enfocarSubida} />
+        <SubirArchivos acepta="pdf" onSeleccion={doc.seleccionar} enfocar={doc.enfocarSubida} />
       )}
 
       {file && !total && (
         <AperturaPdf
           cargando={estado === 'cargando'}
-          pideClave={pideClave}
-          clave={contrasena}
-          onClave={setContrasena}
+          pideClave={doc.pideClave}
+          clave={doc.contrasena}
+          onClave={doc.setContrasena}
           error={error}
           onCerrarError={() => setError(null)}
-          onReintentar={() => abrir()}
+          onReintentar={() => doc.abrir()}
           onOtroArchivo={reiniciar}
           idClave="tachar-clave"
         />
@@ -264,7 +162,7 @@ export default function Tachar() {
             <legend className="sr">Qué tachar</legend>
             <div className="tachar__hoja">
               <p className="campo__ayuda">Arrastra sobre la hoja para tapar lo que quieras borrar.</p>
-              {hoja ? (
+              <HojaGrande doc={doc}>
                 <LienzoPagina
                   key={actual}
                   pagina={hoja}
@@ -274,21 +172,7 @@ export default function Tachar() {
                   onCambiar={ocupado ? () => {} : cambiar}
                   onQuitar={(id) => quitar(id, 'zona')}
                 />
-              ) : fallo?.desde === inicioDe(actual) ? (
-                <Alerta tipo="error" accion={{ texto: 'Reintentar', onClick: () => ver(actual) }}>{fallo.mensaje}</Alerta>
-              ) : (
-                <Cargando mensaje={`Abriendo la página ${actual}…`} />
-              )}
-              <div className="tachar__paginas">
-                <button type="button" className="boton boton--secundario" aria-label="Página anterior" disabled={actual === 1} onClick={() => ver(actual - 1)}><Icono nombre="ui-izquierda" /></button>
-                <span aria-live="polite">Página {actual} de {total}</span>
-                <button type="button" className="boton boton--secundario" aria-label="Página siguiente" disabled={actual === total} onClick={() => ver(actual + 1)}><Icono nombre="ui-derecha" /></button>
-                {total > POR_GRUPO && (
-                  <form onSubmit={irAPagina}>
-                    <input className="control" type="number" min="1" max={total} inputMode="numeric" aria-label="Ir a la página" placeholder="Ir a…" value={irA} onChange={(e) => setIrA(e.target.value)} />
-                  </form>
-                )}
-              </div>
+              </HojaGrande>
             </div>
 
             <div className="tachar__marcas">

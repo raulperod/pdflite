@@ -473,6 +473,18 @@ export const HERRAMIENTAS = [
     ],
   },
   {
+    id: 'rellenar',
+    endpoint: 'rellenar',
+    titulo: 'Rellenar y firmar',
+    descripcion: 'Rellena un formulario, escribe encima de la hoja y pon tu firma.',
+    numero: 18,
+    corto: 'Rellenar y firmar',
+    claves: 'firma firmar formulario campos escribir texto fecha casilla rubrica solicitud',
+    panel: 'organizar',
+    categoria: 'Edición ligera',
+    vista: 'Rellenar',
+  },
+  {
     id: 'insertar',
     endpoint: 'insertar',
     titulo: 'Insertar un PDF en otro',

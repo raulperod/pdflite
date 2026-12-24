@@ -3,8 +3,8 @@ import { CATEGORIAS, HERRAMIENTAS, PANELES, buscarHerramienta, buscarPorNumero }
 import { ICONOS_DISPONIBLES } from './componentes/Icono.jsx'
 
 describe('registro de herramientas', () => {
-  it('hay 17 herramientas', () => {
-    expect(HERRAMIENTAS).toHaveLength(17)
+  it('hay 18 herramientas', () => {
+    expect(HERRAMIENTAS).toHaveLength(18)
   })
 
   it('cada herramienta tiene los campos obligatorios y categoria valida', () => {
@@ -46,9 +46,9 @@ describe('registro de herramientas', () => {
 })
 
 describe('tablero', () => {
-  it('cada herramienta tiene un numero unico del 1 al 17 (su atajo)', () => {
+  it('cada herramienta tiene un numero unico del 1 al 18 (su atajo)', () => {
     const numeros = HERRAMIENTAS.map((h) => h.numero).sort((a, b) => a - b)
-    expect(numeros).toEqual(Array.from({ length: 17 }, (_, i) => i + 1))
+    expect(numeros).toEqual(Array.from({ length: 18 }, (_, i) => i + 1))
     expect(buscarPorNumero(2).id).toBe('dividir')
   })
 
