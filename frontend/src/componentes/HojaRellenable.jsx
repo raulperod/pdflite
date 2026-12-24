@@ -60,7 +60,7 @@ export default function HojaRellenable({
     const comun = { style: { ...estilo(parte), ...letra(entre(alto * 0.68, 5, 12)) }, 'aria-label': campo.etiqueta, title: campo.etiqueta }
     const cambiar = (v) => onValor(campo.nombre, v)
     if (campo.tipo === 'firma') {
-      return <button key={clave} type="button" className="hueco hueco--firma" {...comun} aria-label={`Firmar aquí: ${campo.etiqueta}`} onClick={(e) => { e.stopPropagation(); onFirmarAqui(parte) }}>Firmar aquí</button>
+      return <button key={clave} type="button" className="campo-hoja campo-hoja--firma" {...comun} aria-label={`Firmar aquí: ${campo.etiqueta}`} onClick={(e) => { e.stopPropagation(); onFirmarAqui(parte) }}>Firmar aquí</button>
     }
     if (campo.tipo === 'casilla' || campo.tipo === 'opcion') {
       const puesta = valor === parte.estado
@@ -68,7 +68,7 @@ export default function HojaRellenable({
       return (
         <input
           key={clave}
-          className="hueco hueco--casilla"
+          className="campo-hoja campo-hoja--casilla"
           type={campo.tipo === 'opcion' ? 'radio' : 'checkbox'}
           name={campo.tipo === 'opcion' ? `campo-${campo.nombre}` : undefined}
           {...comun}
@@ -83,7 +83,7 @@ export default function HojaRellenable({
       return (
         <select
           key={clave}
-          className="hueco"
+          className="campo-hoja"
           {...comun}
           multiple={campo.varias}
           size={!campo.varias && alto > 40 ? Math.max(2, Math.floor(alto / 14)) : undefined}
@@ -102,13 +102,13 @@ export default function HojaRellenable({
       const aValor = (t) => campo.opciones.find((o) => o[1] === t)?.[0] ?? t
       return (
         <span key={clave}>
-          <input className="hueco" type="text" {...comun} list={lista} readOnly={campo.solo_lectura} value={aTexto(valor[0])} onChange={(e) => cambiar(e.target.value ? [aValor(e.target.value)] : [])} />
+          <input className="campo-hoja" type="text" {...comun} list={lista} readOnly={campo.solo_lectura} value={aTexto(valor[0])} onChange={(e) => cambiar(e.target.value ? [aValor(e.target.value)] : [])} />
           <datalist id={lista}>{campo.opciones.map(([v, t]) => <option key={v} value={t} />)}</datalist>
         </span>
       )
     }
     const Caja = campo.multilinea ? 'textarea' : 'input'
-    return <Caja key={clave} className="hueco" {...(campo.multilinea ? {} : { type: 'text' })} {...comun} autoComplete="off" maxLength={campo.maximo ?? undefined} readOnly={campo.solo_lectura} value={valor} onChange={(e) => cambiar(e.target.value)} />
+    return <Caja key={clave} className="campo-hoja" {...(campo.multilinea ? {} : { type: 'text' })} {...comun} autoComplete="off" maxLength={campo.maximo ?? undefined} readOnly={campo.solo_lectura} value={valor} onChange={(e) => cambiar(e.target.value)} />
   }
 
   const cuenta = { texto: 0, paloma: 0, firma: 0 }

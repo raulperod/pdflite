@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { ponerEstilos } from '../test/estilos'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 import { enviarJSON, enviarYDescargar } from '../api'
@@ -23,6 +24,15 @@ async function abrir(id, n) {
 
 describe('Cortar', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('dividir: las tijeras van entre las hojas, no encima', async () => {
+    const quitar = ponerEstilos()
+    await abrir('dividir', 6)
+    const tijeras = getComputedStyle(screen.getByRole('button', { name: 'Cortar entre la página 1 y la 2' }))
+    expect(tijeras.position).toBe('relative')
+    expect(tijeras.width).toBe('44px')
+    quitar()
+  })
 
   it('dividir: el hueco entre hojas corta (teclado) y el boton dice el resultado', async () => {
     enviarYDescargar.mockResolvedValue(ok)
