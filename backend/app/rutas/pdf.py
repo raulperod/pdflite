@@ -17,7 +17,9 @@ from ..modelos.esquemas import (
     NivelCompresion,
     Orientacion,
     Posicion,
+    RespuestaBusqueda,
     RespuestaMiniaturas,
+    RespuestaPaginas,
     Rotacion,
     TamanoPagina,
     TipoMarca,
@@ -39,6 +41,7 @@ from ..servicios import (
     proteger,
     reordenar,
     rotar,
+    tachar,
     unir,
 )
 from ..utilidades.archivos import cambiar_extension, sanitizar_nombre
@@ -317,6 +320,29 @@ async def endpoint_desproteger(
     return await _responder_pdf(f"{_nombre_base(archivo)}_sin_proteccion.pdf", desproteger.desproteger_pdf, datos, contrasena, ajustes)
 
 
+@router.post("/tachar")
+async def endpoint_tachar(
+    archivo: UploadFile = File(...),
+    marcas: str = Form(..., max_length=1_000_000),
+    contrasena: str | None = Form(None),
+    ajustes: Ajustes = Depends(obtener_ajustes),
+):
+    datos = await _leer_un_pdf(archivo, ajustes)
+    return await _responder_pdf(f"{_nombre_base(archivo)}_tachado.pdf", tachar.tachar_pdf, datos, marcas, ajustes, _norm(contrasena))
+
+
+@router.post("/buscar-texto", response_model=RespuestaBusqueda)
+async def endpoint_buscar_texto(
+    archivo: UploadFile = File(...),
+    texto: str = Form(...),
+    dentro: bool = Form(False),
+    contrasena: str | None = Form(None),
+    ajustes: Ajustes = Depends(obtener_ajustes),
+):
+    datos = await _leer_un_pdf(archivo, ajustes)
+    return await ejecutar(tachar.buscar_texto, datos, texto, ajustes, dentro, _norm(contrasena))
+
+
 # --------------------------------------------------------------------------
 # Edicion ligera
 # --------------------------------------------------------------------------
@@ -465,3 +491,14 @@ async def endpoint_miniaturas(
 ):
     datos = await _leer_un_pdf(archivo, ajustes)
     return await ejecutar(miniaturas.generar_miniaturas, datos, ajustes, _norm(contrasena), hasta)
+
+
+@router.post("/paginas", response_model=RespuestaPaginas)
+async def endpoint_paginas(
+    archivo: UploadFile = File(...),
+    desde: int = Form(1, ge=1),
+    contrasena: str | None = Form(None),
+    ajustes: Ajustes = Depends(obtener_ajustes),
+):
+    datos = await _leer_un_pdf(archivo, ajustes)
+    return await ejecutar(miniaturas.paginas_en_grande, datos, desde, ajustes, _norm(contrasena))

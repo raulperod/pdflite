@@ -90,6 +90,29 @@ def abrir_lector(
     return lector
 
 
+def abrir_documento(datos: bytes, ajustes: Ajustes, contrasena: str | None = None) -> fitz.Document:
+    """Lo mismo que abrir_lector, con MuPDF. Hay que cerrarlo."""
+    from .validacion import validar_numero_paginas
+
+    try:
+        doc = fitz.open(stream=datos, filetype="pdf")
+    except Exception as exc:  # noqa: BLE001
+        raise ArchivoInvalido("El PDF está dañado o no se puede leer. Ábrelo en tu equipo y vuelve a guardarlo como PDF.") from exc
+    try:
+        if doc.needs_pass:
+            if contrasena is None:
+                raise PDFCifrado(
+                    "El PDF está protegido con contraseña. Indica la contraseña para continuar."
+                )
+            if not doc.authenticate(contrasena):
+                raise ContrasenaIncorrecta("La contraseña del PDF es incorrecta.")
+        validar_numero_paginas(doc.page_count, ajustes)
+    except BaseException:
+        doc.close()
+        raise
+    return doc
+
+
 def escribir_a_bytes(escritor: PdfWriter) -> bytes:
     """Serializa un PdfWriter a bytes."""
     buffer = io.BytesIO()

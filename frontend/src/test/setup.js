@@ -10,3 +10,11 @@ Blob.prototype.arrayBuffer ??= function () {
     lector.readAsArrayBuffer(this)
   })
 }
+
+// Tampoco PointerEvent (dibujar con raton o dedo).
+globalThis.PointerEvent ??= class PointerEvent extends MouseEvent {
+  constructor(tipo, datos = {}) {
+    super(tipo, datos)
+    this.pointerId = datos.pointerId ?? 0
+  }
+}

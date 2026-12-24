@@ -109,5 +109,29 @@ class RespuestaMiniaturas(BaseModel):
     restringido: bool = False
 
 
+class PaginaGrande(BaseModel):
+    """Una página a tamaño de lectura (data URL JPEG)."""
+
+    pagina: int
+    ancho: int
+    alto: int
+    imagen: str
+
+
+class RespuestaPaginas(BaseModel):
+    numero_paginas: int
+    paginas: list[PaginaGrande]
+    restringido: bool = False
+
+
+class RespuestaBusqueda(BaseModel):
+    """Dónde aparece un texto. Las zonas van en partes (0 a 1) de la hoja."""
+
+    veces: int
+    dentro: int = Field(0, description="Veces que solo aparece dentro de otra palabra")
+    zonas: list[tuple[int, float, float, float, float]] = Field(..., description="[página, x, y, ancho, alto]")
+    sin_texto: list[int] = Field(..., description="Páginas que son solo imagen")
+
+
 class RespuestaError(BaseModel):
     error: str

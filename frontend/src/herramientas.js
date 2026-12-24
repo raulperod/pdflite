@@ -309,6 +309,19 @@ export const HERRAMIENTAS = [
     ],
   },
 
+  {
+    id: 'tachar',
+    endpoint: 'tachar',
+    titulo: 'Tachar datos',
+    descripcion: 'Borra para siempre nombres, números o partes de una página.',
+    numero: 17,
+    corto: 'Tachar datos',
+    claves: 'censurar ocultar borrar testar redactar anonimizar tapar privado',
+    panel: 'sellar',
+    categoria: 'Seguridad',
+    vista: 'Tachar',
+  },
+
   // ---------------- Edición ligera ----------------
   {
     id: 'marca-agua',

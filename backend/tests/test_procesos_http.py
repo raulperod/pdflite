@@ -39,6 +39,9 @@ CASOS = {
     "/insertar": ([("archivo_base", _PDF), ("archivo_insertar", _PDF)], {"posicion": "0"}),
     "/info": ([("archivo", _PDF)], {}),
     "/metadatos": ([("archivo", _PDF)], {"titulo": "x"}),
+    "/paginas": ([("archivo", _PDF)], {}),
+    "/buscar-texto": ([("archivo", _PDF)], {"texto": "x"}),
+    "/tachar": ([("archivo", _PDF)], {"marcas": "{\"zonas\": [[1, 0.1, 0.1, 0.1, 0.1]]}"}),
     "/miniaturas": ([("archivo", _PDF)], {}),
 }
 _RUTAS = [r.path.removeprefix("/api/pdf") for r in rutas.router.routes if isinstance(r, APIRoute)]

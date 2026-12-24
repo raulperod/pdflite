@@ -9,9 +9,9 @@ import base64
 import fitz
 
 from ..config import Ajustes
-from ..modelos.esquemas import Miniatura, RespuestaMiniaturas
-from ..utilidades.errores import ArchivoInvalido, ContrasenaIncorrecta, PDFCifrado
-from ..utilidades.validacion import validar_numero_paginas
+from ..modelos.esquemas import Miniatura, PaginaGrande, RespuestaMiniaturas, RespuestaPaginas
+from ..utilidades.errores import ArchivoInvalido, ParametroInvalido
+from ..utilidades.pdf_comun import abrir_documento
 
 
 def generar_miniaturas(
@@ -21,22 +21,9 @@ def generar_miniaturas(
     hasta: int | None = None,
 ) -> RespuestaMiniaturas:
     """`hasta` limita el render a las primeras paginas (vista previa)."""
-    try:
-        doc = fitz.open(stream=datos, filetype="pdf")
-    except Exception as exc:  # noqa: BLE001
-        raise ArchivoInvalido("El PDF está dañado o no se puede leer. Ábrelo en tu equipo y vuelve a guardarlo como PDF.") from exc
-
+    doc = abrir_documento(datos, ajustes, contrasena)
     miniaturas: list[Miniatura] = []
     try:
-        if doc.needs_pass:
-            if contrasena is None:
-                raise PDFCifrado(
-                    "El PDF está protegido con contraseña. Indica la contraseña para continuar."
-                )
-            if not doc.authenticate(contrasena):
-                raise ContrasenaIncorrecta("La contraseña del PDF es incorrecta.")
-
-        validar_numero_paginas(doc.page_count, ajustes)
         total = doc.page_count
         restringido = bool((doc.metadata or {}).get("encryption")) and not doc.needs_pass
 
@@ -70,3 +57,25 @@ def generar_miniaturas(
         doc.close()
 
     return RespuestaMiniaturas(numero_paginas=total, miniaturas=miniaturas, restringido=restringido)
+
+
+# Paginas en grande, para marcar encima: de cinco en cinco.
+PAGINAS_POR_GRUPO = 5
+_ANCHO = 1100
+_LADO_MAYOR = 1600
+
+
+def paginas_en_grande(datos: bytes, desde: int, ajustes: Ajustes, contrasena: str | None = None) -> RespuestaPaginas:
+    with abrir_documento(datos, ajustes, contrasena) as doc:
+        if desde > doc.page_count:
+            raise ParametroInvalido("Esa página no existe.")
+        paginas = []
+        for n in range(desde, min(desde + PAGINAS_POR_GRUPO, doc.page_count + 1)):
+            pagina = doc[n - 1]
+            ancho, alto = pagina.rect.width, pagina.rect.height
+            escala = min(_ANCHO / ancho, _LADO_MAYOR / max(ancho, alto))
+            pix = pagina.get_pixmap(matrix=fitz.Matrix(escala, escala), colorspace=fitz.csRGB, alpha=False)
+            jpg = base64.b64encode(pix.tobytes("jpeg", jpg_quality=80)).decode("ascii")
+            paginas.append(PaginaGrande(pagina=n, ancho=pix.width, alto=pix.height, imagen=f"data:image/jpeg;base64,{jpg}"))
+        restringido = bool((doc.metadata or {}).get("encryption")) and not doc.needs_pass
+        return RespuestaPaginas(numero_paginas=doc.page_count, paginas=paginas, restringido=restringido)

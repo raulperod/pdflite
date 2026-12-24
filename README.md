@@ -14,7 +14,7 @@ sin anuncios y sin guardar documentos.
 |---|---|
 | **Páginas y documentos** | Unir, dividir, extraer, reordenar, girar, eliminar páginas, insertar un PDF en otro, crear un PDF desde imágenes |
 | **Reducir y convertir** | Comprimir, pasar a imágenes (PNG o JPG) |
-| **Proteger y revisar** | Poner y quitar contraseña (AES-256), marca de agua, números de página, ver información, editar título y autor |
+| **Proteger y revisar** | Poner y quitar contraseña (AES-256), tachar datos, marca de agua, números de página, ver información, editar título y autor |
 
 Se arrastran los archivos, se ven miniaturas de las páginas y se descarga el
 resultado; si son varios archivos, en un ZIP.
@@ -137,7 +137,7 @@ La documentación interactiva está en <http://localhost:8011/docs>.
 <summary>Ver los endpoints</summary>
 
 Todos son `POST` bajo `/api/pdf` y reciben `multipart/form-data`. Devuelven un
-archivo binario (PDF / imagen / ZIP) salvo `/info` y `/miniaturas` (JSON).
+archivo binario (PDF / imagen / ZIP) salvo `/info`, `/miniaturas`, `/paginas` y `/buscar-texto` (JSON).
 Los campos `contrasena` son opcionales y solo se usan si el PDF está cifrado. Si un PDF
 se abre sin contraseña pero tiene restricciones (imprimir, editar…), el resultado sale
 sin ellas.
@@ -154,12 +154,15 @@ sin ellas.
 | `/comprimir` | `archivo`, `nivel` (baja/media/alta/objetivo), `objetivo_mb` (con `objetivo`: cuánto debe pesar como máximo; si no se consigue, sale el más pequeño) | PDF |
 | `/a-imagenes` | `archivo`, `formato` (png/jpg), `dpi` | imagen o **ZIP** |
 | `/proteger` | `archivo`, `contrasena` (nueva) | PDF cifrado (AES-256) |
+| `/tachar` | `archivo`, `marcas` (JSON: `zonas` `[[página, x, y, ancho, alto]]` en partes de la hoja y `palabras` `[{"texto", "dentro"}]`) | PDF sin lo marcado; si no se puede asegurar, un error |
+| `/buscar-texto` | `archivo`, `texto`, `dentro` (también dentro de otras palabras) | **JSON** (zonas donde aparece) |
 | `/desproteger` | `archivo`, `contrasena` (actual; sobra si el PDF se abre sin ella) | PDF sin cifrado ni restricciones |
 | `/marca-agua` | `archivo`, `tipo` (texto/imagen), `texto`/`imagen`, `posicion`, `opacidad`, `tamano_fuente`, `rotacion`, `color`, `escala_imagen` | PDF |
 | `/numeros-pagina` | `archivo`, `posicion`, `formato` (`{n}`, `{n}/{total}`), `tamano_fuente`, `color`, `inicio`, `total` (si el PDF es parte de otro mayor), `cifras` (rellena con ceros), `prefijo`, `sufijo` | PDF |
 | `/insertar` | `archivo_base`, `archivo_insertar`, `posicion` | PDF combinado |
 | `/info` | `archivo` | **JSON** (páginas, tamaño, autor, fechas, cifrado…) |
 | `/metadatos` | `archivo`, `titulo`, `autor`, `asunto`, `palabras_clave` | PDF |
+| `/paginas` | `archivo`, `desde` | **JSON** (cinco páginas en grande, JPEG base64) |
 | `/miniaturas` | `archivo` | **JSON** (miniaturas PNG base64 por página) |
 
 Utilidad: `GET /api/salud` (estado) · `GET /api/limites` (límites configurados).

@@ -32,12 +32,12 @@ Frente a iLovePDF o Smallpdf, cuatro hechos que un servicio público no puede co
 
 ## Capabilities and Constraints
 
-- **16 herramientas en 7 categorías:**
+- **17 herramientas en 7 categorías:**
   - Unir y crear: unir PDFs (reordenar archivos y girar páginas individuales con miniaturas), crear PDF desde imágenes (JPG/PNG/WEBP; A4, Carta o ajustar; orientación).
   - Dividir y extraer: dividir (por rangos, una página por archivo o cada N), extraer páginas, eliminar páginas.
   - Organizar: reordenar páginas con miniaturas, rotar páginas (90/180/270, por página o todas).
   - Optimizar y convertir: comprimir (baja/media/alta o hasta un tamaño dado), PDF a imágenes (PNG/JPG, DPI).
-  - Seguridad: proteger con contraseña (AES-256), quitar contraseña (requiere la actual).
+  - Seguridad: proteger con contraseña (AES-256), quitar contraseña (requiere la actual), tachar datos (se borran del archivo y se comprueba antes de entregarlo).
   - Edición ligera: marca de agua (texto o imagen; posición, opacidad, tamaño, rotación, color), números de página (posición, formato `{n}`/`{total}` y folio con prefijo y ceros), insertar un PDF dentro de otro.
   - Utilidad: información del PDF, editar metadatos.
 - Varios archivos a la vez en comprimir, proteger, quitar contraseña, marca de agua y números de página: un trabajo por archivo, de uno en uno, y un ZIP hecho en el navegador. La numeración puede seguir de un archivo a otro.
@@ -53,7 +53,7 @@ Frente a iLovePDF o Smallpdf, cuatro hechos que un servicio público no puede co
 
 ## Evidence on Hand
 
-- Texto real: nombres y descripciones de las 16 herramientas (`frontend/src/herramientas.js`), mensajes de error del backend (`backend/app/utilidades/errores.py` y servicios), límites por defecto (`backend/.env.example`).
+- Texto real: nombres y descripciones de las 17 herramientas (`frontend/src/herramientas.js`), mensajes de error del backend (`backend/app/utilidades/errores.py` y servicios), límites por defecto (`backend/.env.example`).
 - No existen logotipo, ilustraciones, capturas de clientes, testimonios, métricas de uso ni certificaciones. No inventar usuarios, cifras, empresas ni sellos de seguridad.
 
 ## Product Principles
