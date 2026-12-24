@@ -4,11 +4,9 @@ Opcionalmente acepta una lista de rotaciones (una por página del documento fina
 concatenado) para girar páginas individuales durante la union.
 """
 
-from pypdf import PdfWriter
-
 from ..config import Ajustes
 from ..utilidades.errores import ArchivoInvalido, ParametroInvalido
-from ..utilidades.pdf_comun import abrir_lector, escribir_a_bytes
+from ..utilidades.pdf_comun import abrir_lector, componer, escribir_a_bytes
 from ..utilidades.validacion import validar_numero_paginas
 
 
@@ -39,15 +37,9 @@ def unir_pdfs(
             "El número de rotaciones no coincide con el total de páginas a unir."
         )
 
-    escritor = PdfWriter()
-    indice = 0
-    for lector in lectores:
-        for pagina in lector.pages:
-            if rotaciones:
-                angulo = rotaciones[indice]
-                if angulo:
-                    pagina.rotate(angulo)
-            escritor.add_page(pagina)
-            indice += 1
+    escritor = componer([(lector, None, None) for lector in lectores])
+    for pagina, angulo in zip(escritor.pages, rotaciones or []):
+        if angulo:
+            pagina.rotate(angulo)
 
     return escribir_a_bytes(escritor)

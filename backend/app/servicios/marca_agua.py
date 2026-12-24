@@ -1,13 +1,12 @@
 """Anadir una marca de agua de texto o imagen a todas las páginas.
 
-Construye una capa (overlay) con reportlab del tamaño de cada página y la
-fusiona encima con pypdf. Permite posición, opacidad, tamaño y rotación.
+Construye una capa (overlay) con reportlab del tamaño de cada página, tal como
+se ve, y la pone encima. Permite posición, opacidad, tamaño y rotación.
 """
 
 import io
 import math
 
-from pypdf import PdfReader, PdfWriter
 from reportlab.lib.colors import Color, HexColor
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -16,7 +15,7 @@ from reportlab.pdfgen import canvas
 from ..config import Ajustes
 from ..modelos.esquemas import Posicion, TipoMarca
 from ..utilidades.errores import ParametroInvalido
-from ..utilidades.pdf_comun import abrir_lector, escribir_a_bytes
+from ..utilidades.pdf_comun import abrir_lector, copiar_documento, escribir_a_bytes, estampar
 
 _MARGEN = 28.0  # puntos
 
@@ -179,22 +178,13 @@ def agregar_marca_agua(
 
     imagen_pil = _preparar_imagen(imagen_datos, opacidad) if tipo == TipoMarca.IMAGEN else None
 
-    escritor = PdfWriter()
-    for pagina in lector.pages:
-        ancho = float(pagina.mediabox.width)
-        alto = float(pagina.mediabox.height)
-
+    def dibujar(ancho: float, alto: float) -> bytes:
         if tipo == TipoMarca.TEXTO:
-            overlay_bytes = _overlay_texto(
-                ancho, alto, texto, posicion, opacidad, tamano_fuente, rotacion, color
-            )
-        else:
-            overlay_bytes = _overlay_imagen(
-                ancho, alto, imagen_pil, posicion, escala_imagen
-            )
+            return _overlay_texto(ancho, alto, texto, posicion, opacidad, tamano_fuente, rotacion, color)
+        return _overlay_imagen(ancho, alto, imagen_pil, posicion, escala_imagen)
 
-        overlay = PdfReader(io.BytesIO(overlay_bytes)).pages[0]
-        # pypdf 7 exige que la pagina pertenezca ya al escritor antes de fusionar.
-        escritor.add_page(pagina).merge_page(overlay, over=True)
+    escritor = copiar_documento(lector)
+    for pagina in escritor.pages:
+        estampar(pagina, dibujar)
 
     return escribir_a_bytes(escritor)

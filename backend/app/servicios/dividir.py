@@ -9,20 +9,15 @@ Devuelve una lista de (nombre, bytes). El router decide si entregar un unico
 PDF o un ZIP según la cantidad de salidas.
 """
 
-from pypdf import PdfWriter
-
 from ..config import Ajustes
 from ..modelos.esquemas import ModoDivision
 from ..utilidades.errores import ParametroInvalido
-from ..utilidades.pdf_comun import abrir_lector, escribir_a_bytes
+from ..utilidades.pdf_comun import abrir_lector, componer, escribir_sin_restos
 from ..utilidades.rangos import parsear_rangos_division
 
 
 def _construir(lector, indices: list[int]) -> bytes:
-    escritor = PdfWriter()
-    for idx in indices:
-        escritor.add_page(lector.pages[idx])
-    return escribir_a_bytes(escritor)
+    return escribir_sin_restos(componer([(lector, indices, None)]))
 
 
 def dividir_pdf(

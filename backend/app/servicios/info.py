@@ -11,6 +11,7 @@ from pypdf import PdfReader
 from ..config import Ajustes
 from ..modelos.esquemas import InfoPDF
 from ..utilidades.errores import ArchivoInvalido
+from ..utilidades.pdf_comun import abre_sin_contrasena
 
 
 def _legible(num_bytes: int) -> str:
@@ -45,7 +46,8 @@ def obtener_info(
         raise ArchivoInvalido("El PDF está dañado o no se puede leer. Ábrelo en tu equipo y vuelve a guardarlo como PDF.") from exc
 
     cifrado = bool(lector.is_encrypted)
-    if cifrado and contrasena is not None:
+    restringido = cifrado and abre_sin_contrasena(lector)
+    if cifrado and not restringido and contrasena is not None:
         try:
             lector.decrypt(contrasena)
         except Exception:  # noqa: BLE001
@@ -56,6 +58,8 @@ def obtener_info(
         tamano_bytes=len(datos),
         tamano_legible=_legible(len(datos)),
         cifrado=cifrado,
+        pide_contrasena=cifrado and not restringido,
+        restringido=restringido,
     )
 
     # El numero de paginas y los metadatos pueden no estar disponibles si sigue

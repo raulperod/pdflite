@@ -4,10 +4,8 @@ Conserva el resto del documento clonandolo y solo actualiza los campos
 indicados (un campo vacío borra ese metadato).
 """
 
-from pypdf import PdfWriter
-
 from ..config import Ajustes
-from ..utilidades.pdf_comun import abrir_lector, escribir_a_bytes
+from ..utilidades.pdf_comun import abrir_lector, copiar_documento, escribir_a_bytes
 
 
 def editar_metadatos(
@@ -21,7 +19,7 @@ def editar_metadatos(
     contrasena: str | None = None,
 ) -> bytes:
     lector = abrir_lector(datos, ajustes, contrasena=contrasena)
-    escritor = PdfWriter(clone_from=lector)
+    escritor = copiar_documento(lector)
 
     nuevos: dict[str, str] = {}
     if titulo is not None:

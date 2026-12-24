@@ -302,7 +302,7 @@ async def endpoint_proteger(
 @router.post("/desproteger")
 async def endpoint_desproteger(
     archivo: UploadFile = File(...),
-    contrasena: str = Form(...),
+    contrasena: str | None = Form(None),
     ajustes: Ajustes = Depends(obtener_ajustes),
 ):
     datos = await _leer_un_pdf(archivo, ajustes)

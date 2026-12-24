@@ -76,6 +76,10 @@ class InfoPDF(BaseModel):
     tamano_bytes: int
     tamano_legible: str
     cifrado: bool
+    # Hace falta escribirla para abrirlo.
+    pide_contrasena: bool = False
+    # Se abre sin contrasena, pero su autor limito imprimir, editar...
+    restringido: bool = False
     titulo: str | None = None
     autor: str | None = None
     asunto: str | None = None
@@ -101,6 +105,7 @@ class Miniatura(BaseModel):
 class RespuestaMiniaturas(BaseModel):
     numero_paginas: int
     miniaturas: list[Miniatura]
+    restringido: bool = False
 
 
 class RespuestaError(BaseModel):

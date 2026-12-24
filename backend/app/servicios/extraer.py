@@ -1,9 +1,7 @@
 """Extraer páginas concretas a un nuevo PDF."""
 
-from pypdf import PdfWriter
-
 from ..config import Ajustes
-from ..utilidades.pdf_comun import abrir_lector, escribir_a_bytes
+from ..utilidades.pdf_comun import abrir_lector, componer, escribir_sin_restos
 from ..utilidades.rangos import parsear_paginas
 
 
@@ -19,7 +17,4 @@ def extraer_paginas(
     total = len(lector.pages)
     indices = parsear_paginas(paginas, total)
 
-    escritor = PdfWriter()
-    for idx in indices:
-        escritor.add_page(lector.pages[idx])
-    return escribir_a_bytes(escritor)
+    return escribir_sin_restos(componer([(lector, indices, None)]))

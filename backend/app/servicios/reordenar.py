@@ -5,11 +5,9 @@ separados por comas, ej. "3,1,2,4". Debe ser una permutacion que incluya todas
 las páginas exactamente una vez.
 """
 
-from pypdf import PdfWriter
-
 from ..config import Ajustes
 from ..utilidades.errores import ParametroInvalido
-from ..utilidades.pdf_comun import abrir_lector, escribir_a_bytes
+from ..utilidades.pdf_comun import abrir_lector, componer, escribir_a_bytes
 
 
 def _parsear_orden(texto: str, total: int) -> list[int]:
@@ -48,7 +46,4 @@ def reordenar_paginas(
     total = len(lector.pages)
     indices = _parsear_orden(orden, total)
 
-    escritor = PdfWriter()
-    for idx in indices:
-        escritor.add_page(lector.pages[idx])
-    return escribir_a_bytes(escritor)
+    return escribir_a_bytes(componer([(lector, indices, None)]))

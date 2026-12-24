@@ -5,11 +5,9 @@ insertan las páginas del segundo PDF (base 1). Usar `posicion = total + 1`
 (o cualquier valor mayor) equivale a anexar al final.
 """
 
-from pypdf import PdfWriter
-
 from ..config import Ajustes
 from ..utilidades.errores import ParametroInvalido
-from ..utilidades.pdf_comun import abrir_lector, escribir_a_bytes
+from ..utilidades.pdf_comun import abrir_lector, componer, escribir_a_bytes
 from ..utilidades.validacion import validar_numero_paginas
 
 
@@ -32,12 +30,4 @@ def insertar_pdf(
 
     validar_numero_paginas(total_base + len(insertar.pages), ajustes)
 
-    escritor = PdfWriter()
-    for pagina in base.pages[:idx]:
-        escritor.add_page(pagina)
-    for pagina in insertar.pages:
-        escritor.add_page(pagina)
-    for pagina in base.pages[idx:]:
-        escritor.add_page(pagina)
-
-    return escribir_a_bytes(escritor)
+    return escribir_a_bytes(componer([(base, None, None), (insertar, None, idx)]))

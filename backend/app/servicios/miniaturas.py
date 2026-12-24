@@ -38,6 +38,7 @@ def generar_miniaturas(
 
         validar_numero_paginas(doc.page_count, ajustes)
         total = doc.page_count
+        restringido = bool((doc.metadata or {}).get("encryption")) and not doc.needs_pass
 
         if hasta is None and doc.page_count > ajustes.max_miniaturas:
             raise ArchivoInvalido(
@@ -68,4 +69,4 @@ def generar_miniaturas(
     finally:
         doc.close()
 
-    return RespuestaMiniaturas(numero_paginas=total, miniaturas=miniaturas)
+    return RespuestaMiniaturas(numero_paginas=total, miniaturas=miniaturas, restringido=restringido)

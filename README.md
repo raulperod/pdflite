@@ -138,7 +138,9 @@ La documentación interactiva está en <http://localhost:8011/docs>.
 
 Todos son `POST` bajo `/api/pdf` y reciben `multipart/form-data`. Devuelven un
 archivo binario (PDF / imagen / ZIP) salvo `/info` y `/miniaturas` (JSON).
-Los campos `contrasena` son opcionales y solo se usan si el PDF está cifrado.
+Los campos `contrasena` son opcionales y solo se usan si el PDF está cifrado. Si un PDF
+se abre sin contraseña pero tiene restricciones (imprimir, editar…), el resultado sale
+sin ellas.
 
 | Endpoint | Campos principales | Devuelve |
 |---|---|---|
@@ -152,7 +154,7 @@ Los campos `contrasena` son opcionales y solo se usan si el PDF está cifrado.
 | `/comprimir` | `archivo`, `nivel` (baja/media/alta) | PDF |
 | `/a-imagenes` | `archivo`, `formato` (png/jpg), `dpi` | imagen o **ZIP** |
 | `/proteger` | `archivo`, `contrasena` (nueva) | PDF cifrado (AES-256) |
-| `/desproteger` | `archivo`, `contrasena` (actual) | PDF sin cifrado |
+| `/desproteger` | `archivo`, `contrasena` (actual; sobra si el PDF se abre sin ella) | PDF sin cifrado ni restricciones |
 | `/marca-agua` | `archivo`, `tipo` (texto/imagen), `texto`/`imagen`, `posicion`, `opacidad`, `tamano_fuente`, `rotacion`, `color`, `escala_imagen` | PDF |
 | `/numeros-pagina` | `archivo`, `posicion`, `formato` (`{n}`, `{n}/{total}`), `tamano_fuente`, `color`, `inicio` | PDF |
 | `/insertar` | `archivo_base`, `archivo_insertar`, `posicion` | PDF combinado |

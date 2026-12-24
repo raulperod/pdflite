@@ -4,11 +4,9 @@ La contraseña se usa solo en memoria durante el cifrado; nunca se registra ni
 se almacena.
 """
 
-from pypdf import PdfWriter
-
 from ..config import Ajustes
 from ..utilidades.errores import ParametroInvalido
-from ..utilidades.pdf_comun import abrir_lector, escribir_a_bytes
+from ..utilidades.pdf_comun import abrir_lector, copiar_documento, escribir_a_bytes
 
 
 def proteger_pdf(
@@ -23,9 +21,7 @@ def proteger_pdf(
     # la proteccion antes de volver a cifrar.
     lector = abrir_lector(datos, ajustes)
 
-    escritor = PdfWriter()
-    for pagina in lector.pages:
-        escritor.add_page(pagina)
+    escritor = copiar_documento(lector)
 
     escritor.encrypt(user_password=contrasena, algorithm="AES-256")
     return escribir_a_bytes(escritor)

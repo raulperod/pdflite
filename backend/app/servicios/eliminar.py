@@ -1,10 +1,8 @@
 """Eliminar páginas seleccionadas y devolver el PDF resultante."""
 
-from pypdf import PdfWriter
-
 from ..config import Ajustes
 from ..utilidades.errores import ParametroInvalido
-from ..utilidades.pdf_comun import abrir_lector, escribir_a_bytes
+from ..utilidades.pdf_comun import abrir_lector, componer, escribir_sin_restos
 from ..utilidades.rangos import parsear_paginas
 
 
@@ -24,8 +22,5 @@ def eliminar_paginas(
             "No se pueden eliminar todas las páginas: el PDF quedaría vacío."
         )
 
-    escritor = PdfWriter()
-    for idx in range(total):
-        if idx not in a_eliminar:
-            escritor.add_page(lector.pages[idx])
-    return escribir_a_bytes(escritor)
+    quedan = [idx for idx in range(total) if idx not in a_eliminar]
+    return escribir_sin_restos(componer([(lector, quedan, None)]))

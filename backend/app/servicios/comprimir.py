@@ -32,6 +32,9 @@ def comprimir_pdf(
     except Exception as exc:  # noqa: BLE001
         raise ArchivoInvalido("El PDF está dañado o no se puede leer. Ábrelo en tu equipo y vuelve a guardarlo como PDF.") from exc
 
+    # Cifrado sin pedir contrasena: solo restringe imprimir, editar...
+    restringido = bool((doc.metadata or {}).get("encryption")) and not doc.needs_pass
+
     try:
         if doc.needs_pass:
             if contrasena is None:
@@ -77,7 +80,8 @@ def comprimir_pdf(
         doc.close()
 
     # Si por lo que sea el resultado es mayor que el original, devolvemos el
-    # original para no "comprimir" haciendo el archivo mas grande.
-    if len(comprimido) >= len(datos):
+    # original para no "comprimir" haciendo el archivo mas grande (salvo que tenga
+    # restricciones: se avisa de que el resultado sale sin ellas).
+    if len(comprimido) >= len(datos) and not restringido:
         return datos
     return comprimido
