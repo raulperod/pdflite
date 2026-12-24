@@ -1,15 +1,19 @@
-"""Comprimir un PDF con niveles seleccionables (baja / media / alta).
+"""Comprimir un PDF con niveles seleccionables (baja / media / alta) o hasta que
+pese menos de un tamano dado.
 
 Usa PyMuPDF. La compresión "baja" es solo estructural (sin perdida de calidad
 de imagen); "media" y "alta" recomprimen y reducen la resolucion de las
 imágenes para ganar mas espacio a costa de calidad.
 """
 
+import math
+import time
+
 import fitz
 
 from ..config import Ajustes
 from ..modelos.esquemas import NivelCompresion
-from ..utilidades.errores import ArchivoInvalido, ContrasenaIncorrecta, PDFCifrado
+from ..utilidades.errores import ArchivoInvalido, ContrasenaIncorrecta, ParametroInvalido, PDFCifrado
 from ..utilidades.validacion import validar_numero_paginas
 
 # Parametros por nivel: (dpi_umbral, dpi_objetivo, calidad_jpeg)
@@ -20,13 +24,42 @@ _PERFILES = {
     NivelCompresion.ALTA: (120, 96, 45),
 }
 
+# Para llegar a un tamano, de menos a mas perdida. Los dos ultimos solo se usan
+# aqui: el texto escaneado aun se lee, pero las fotos quedan pobres.
+_HASTA_OBJETIVO = (*_PERFILES.values(), (100, 80, 35), (80, 65, 25))
+# Parte del plazo del trabajo que se puede gastar en pruebas.
+_PLAZO_PRUEBAS = 0.7
+
 
 def comprimir_pdf(
     datos: bytes,
     nivel: NivelCompresion,
     ajustes: Ajustes,
     contrasena: str | None = None,
+    objetivo_mb: float | None = None,
 ) -> bytes:
+    if nivel != NivelCompresion.OBJETIVO:
+        return _probar(datos, _PERFILES[nivel], ajustes, contrasena)
+
+    if objetivo_mb is None or not math.isfinite(objetivo_mb) or objetivo_mb <= 0:
+        raise ParametroInvalido("Indica cuántos MB debe pesar como máximo (por ejemplo, 10).")
+    maximo = objetivo_mb * 1024 * 1024
+    inicio = time.monotonic()
+    mejor = b""
+    for perfil in _HASTA_OBJETIVO:
+        antes = time.monotonic()
+        intento = _probar(datos, perfil, ajustes, contrasena)
+        if not mejor or len(intento) < len(mejor):
+            mejor = intento
+        ahora = time.monotonic()
+        # Sin tiempo para otra: mas vale entregar lo conseguido que nada.
+        sin_tiempo = ahora - inicio + 1.5 * (ahora - antes) > ajustes.segundos_por_trabajo * _PLAZO_PRUEBAS
+        if len(mejor) <= maximo or sin_tiempo:
+            break
+    return mejor
+
+
+def _probar(datos: bytes, perfil: tuple[int, int, int], ajustes: Ajustes, contrasena: str | None) -> bytes:
     try:
         doc = fitz.open(stream=datos, filetype="pdf")
     except Exception as exc:  # noqa: BLE001
@@ -46,7 +79,7 @@ def comprimir_pdf(
 
         validar_numero_paginas(doc.page_count, ajustes)
 
-        dpi_umbral, dpi_objetivo, calidad = _PERFILES[nivel]
+        dpi_umbral, dpi_objetivo, calidad = perfil
 
         # Recompresion de imagenes solo en niveles media/alta.
         if dpi_objetivo > 0:

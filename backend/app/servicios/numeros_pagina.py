@@ -2,6 +2,9 @@
 
 El formato admite los marcadores {n} (número actual) y {total} (total de
 páginas). Ejemplos: "{n}", "{n}/{total}", "Página {n} de {total}".
+
+Para foliar, `cifras` rellena el número con ceros y `prefijo` y `sufijo` se
+escriben tal cual a sus lados: "EXP-000123".
 """
 
 import io
@@ -16,10 +19,10 @@ from .marca_agua import _color, centro_dentro, semitamano_texto
 _MARGEN_NUMEROS = 22.0
 
 
-def _formatear(formato: str, numero: int, total: int) -> str:
+def _formatear(formato: str, numero: int, total: int, cifras: int = 1) -> str:
     if not formato:
         formato = "{n}"
-    return formato.replace("{n}", str(numero)).replace("{total}", str(total))
+    return formato.replace("{n}", str(numero).zfill(cifras)).replace("{total}", str(total))
 
 
 def agregar_numeros_pagina(
@@ -31,13 +34,16 @@ def agregar_numeros_pagina(
     tamano_fuente: float = 11.0,
     color: str = "#000000",
     inicio: int = 1,
+    cifras: int = 1,
+    prefijo: str = "",
+    sufijo: str = "",
     contrasena: str | None = None,
 ) -> bytes:
     lector = abrir_lector(datos, ajustes, contrasena=contrasena)
     total = len(lector.pages)
 
     def dibujar(indice: int, ancho: float, alto: float) -> bytes:
-        texto = _formatear(formato, inicio + indice, inicio + total - 1)
+        texto = prefijo + _formatear(formato, inicio + indice, inicio + total - 1, cifras) + sufijo
         buffer = io.BytesIO()
         lienzo = canvas.Canvas(buffer, pagesize=(ancho, alto))
         lienzo.setFont("Helvetica", tamano_fuente)

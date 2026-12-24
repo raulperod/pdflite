@@ -36,9 +36,9 @@ Frente a iLovePDF o Smallpdf, cuatro hechos que un servicio público no puede co
   - Unir y crear: unir PDFs (reordenar archivos y girar páginas individuales con miniaturas), crear PDF desde imágenes (JPG/PNG/WEBP; A4, Carta o ajustar; orientación).
   - Dividir y extraer: dividir (por rangos, una página por archivo o cada N), extraer páginas, eliminar páginas.
   - Organizar: reordenar páginas con miniaturas, rotar páginas (90/180/270, por página o todas).
-  - Optimizar y convertir: comprimir (baja/media/alta), PDF a imágenes (PNG/JPG, DPI).
+  - Optimizar y convertir: comprimir (baja/media/alta o hasta un tamaño dado), PDF a imágenes (PNG/JPG, DPI).
   - Seguridad: proteger con contraseña (AES-256), quitar contraseña (requiere la actual).
-  - Edición ligera: marca de agua (texto o imagen; posición, opacidad, tamaño, rotación, color), números de página (posición y formato `{n}`/`{total}`), insertar un PDF dentro de otro.
+  - Edición ligera: marca de agua (texto o imagen; posición, opacidad, tamaño, rotación, color), números de página (posición, formato `{n}`/`{total}` y folio con prefijo y ceros), insertar un PDF dentro de otro.
   - Utilidad: información del PDF, editar metadatos.
 - Las miniaturas de página se renderizan en el backend (`/api/pdf/miniaturas`).
 - Estados que toda herramienta debe expresar: vacío, archivo elegido, procesando, resultado descargable y error con mensaje claro (archivo corrupto, PDF cifrado, contraseña incorrecta, tipo no permitido, límite excedido).

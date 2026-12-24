@@ -61,6 +61,54 @@ describe('FormularioGenerico', () => {
     expect(await screen.findByLabelText('Contraseña de este PDF')).toBeInTheDocument()
   })
 
+  describe('comprimir a un tamaño', () => {
+    const comprimir = async (peso) => {
+      enviarJSON.mockResolvedValue({ numero_paginas: 3, cifrado: false })
+      enviarYDescargar.mockResolvedValue({ ...ok, blob: { size: peso } })
+      const { container } = render(<FormularioGenerico herramienta={buscarHerramienta('comprimir')} />)
+      elegir(container)
+      await screen.findByText(/3 páginas/)
+      expect(screen.queryByLabelText(/^Tamaño máximo/)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByLabelText('Que pese menos de…'))
+      expect(screen.getByLabelText(/^Tamaño máximo/)).toHaveValue(10)
+      fireEvent.click(screen.getByRole('button', { name: '5 MB' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Comprimir PDF' }))
+      await screen.findByRole('button', { name: 'Descargar' })
+      const fd = enviarYDescargar.mock.calls.at(-1)[1]
+      expect([fd.get('nivel'), fd.get('objetivo_mb')]).toEqual(['objetivo', '5'])
+    }
+
+    it('si lo consigue no dice nada más', async () => {
+      await comprimir(5 * 1024 * 1024)
+      expect(screen.queryByText(/No se pudo bajar/)).not.toBeInTheDocument()
+    })
+
+    it('si no llega, dice cuánto pesa', async () => {
+      await comprimir(6.2 * 1024 * 1024)
+      expect(screen.getByText(/No se pudo bajar de 5 MB.*6,2 MB/)).toBeInTheDocument()
+    })
+  })
+
+  it('folio: se compone con sus partes y la vista previa lo muestra', async () => {
+    enviarJSON.mockResolvedValue({
+      numero_paginas: 2,
+      miniaturas: [{ pagina: 1, ancho: 10, alto: 14, ancho_pt: 595, alto_pt: 842, imagen: 'data:image/png;base64,AA' }],
+    })
+    enviarYDescargar.mockResolvedValue(ok)
+    const { container } = render(<FormularioGenerico herramienta={buscarHerramienta('numeros-pagina')} />)
+    elegir(container)
+    await screen.findByText(/2 páginas/)
+    fireEvent.change(screen.getByLabelText('Cómo se escribe'), { target: { value: 'folio' } })
+    fireEvent.change(screen.getByLabelText('Texto delante'), { target: { value: 'EXP-' } })
+    fireEvent.change(screen.getByLabelText('Texto detrás'), { target: { value: '/26' } })
+    fireEvent.change(screen.getByLabelText('Empezar a contar en'), { target: { value: '123' } })
+    expect(screen.getByText(/«EXP-000123\/26»/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir números de página' }))
+    await screen.findByRole('button', { name: 'Descargar' })
+    const fd = enviarYDescargar.mock.calls.at(-1)[1]
+    expect(['formato', 'prefijo', 'cifras', 'sufijo', 'inicio'].map((c) => fd.get(c))).toEqual(['{n}', 'EXP-', '6', '/26', '123'])
+  })
+
   it('un PDF que solo tiene restricciones no pide contraseña y avisa', async () => {
     enviarJSON.mockResolvedValue({ numero_paginas: 3, cifrado: true, pide_contrasena: false, restringido: true })
     const { container } = render(<FormularioGenerico herramienta={buscarHerramienta('comprimir')} />)

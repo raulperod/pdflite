@@ -162,7 +162,7 @@ class TestRotar:
 class TestOptimizar:
     @pytest.mark.parametrize("nivel", list(NivelCompresion))
     def test_comprimir(self, crear_pdf, ajustes, nivel):
-        r = comprimir.comprimir_pdf(crear_pdf(3), nivel, ajustes)
+        r = comprimir.comprimir_pdf(crear_pdf(3), nivel, ajustes, objetivo_mb=1)
         assert es_pdf(r)
 
     def test_a_imagenes_png(self, crear_pdf, ajustes):

@@ -2,6 +2,7 @@ import { descargarBlob } from '../api'
 import { useTrabajos } from '../trabajos.jsx'
 import { resumenResultado } from '../logica/formato.js'
 import BotonCompartir from './BotonCompartir.jsx'
+import SeguirCon from './SeguirCon.jsx'
 
 // Trabajos terminados de esta sesion: quedan a la vista hasta que se descargan.
 export default function Albaranes() {
@@ -39,6 +40,7 @@ export default function Albaranes() {
                   onHecho={() => marcarDescargado(t.id)}
                 />
               </span>
+              <SeguirCon resultado={t} className="albaran__descargar" texto="Seguir con él" etiqueta={`Seguir con ${t.nombre}`} />
             </li>
           ))}
         </ul>

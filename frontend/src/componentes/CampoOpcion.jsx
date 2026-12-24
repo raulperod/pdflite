@@ -24,7 +24,7 @@ export default function CampoOpcion({ campo, valor, onCambio }) {
         <SelectorPosicion etiqueta={etiqueta} nombre={id} opciones={campo.opciones} valor={valor} ayuda={ayuda} onCambio={(v) => onCambio(nombre, v)} />
       )
     case 'select':
-      if (campo.opciones.length <= 3) {
+      if (campo.opciones.length <= 3 || campo.aLaVista) {
         return (
           <Segmentos etiqueta={etiqueta} nombre={id} opciones={campo.opciones} valor={valor} ayuda={ayuda} onCambio={(v) => onCambio(nombre, v)} />
         )
@@ -48,6 +48,19 @@ export default function CampoOpcion({ campo, valor, onCambio }) {
           max={campo.max}
           {...comun()}
         />
+      )
+      break
+    case 'cantidad': // numero con unidad y valores habituales a un toque
+      control = (
+        <div className="control-cantidad">
+          <input className="control" type="number" min={campo.min} max={campo.max} step="any" {...comun()} />
+          <span aria-hidden="true">{campo.unidad}</span>
+          {campo.habituales.map((v) => (
+            <button key={v} type="button" className="boton boton--secundario" onClick={() => onCambio(nombre, v)}>
+              {numeroLegible(v)} {campo.unidad}
+            </button>
+          ))}
+        </div>
       )
       break
     case 'password':
@@ -91,7 +104,7 @@ export default function CampoOpcion({ campo, valor, onCambio }) {
       break
     default: // text
       control = (
-        <input className="control" type="text" placeholder={campo.placeholder} {...comun()} />
+        <input className="control" type="text" placeholder={campo.placeholder} maxLength={campo.maximo} {...comun()} />
       )
   }
 

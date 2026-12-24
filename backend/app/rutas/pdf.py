@@ -260,11 +260,12 @@ async def endpoint_rotar(
 async def endpoint_comprimir(
     archivo: UploadFile = File(...),
     nivel: NivelCompresion = Form(NivelCompresion.MEDIA),
+    objetivo_mb: float | None = Form(None),
     contrasena: str | None = Form(None),
     ajustes: Ajustes = Depends(obtener_ajustes),
 ):
     datos = await _leer_un_pdf(archivo, ajustes)
-    return await _responder_pdf(f"{_nombre_base(archivo)}_comprimido.pdf", comprimir.comprimir_pdf, datos, nivel, ajustes, _norm(contrasena))
+    return await _responder_pdf(f"{_nombre_base(archivo)}_comprimido.pdf", comprimir.comprimir_pdf, datos, nivel, ajustes, _norm(contrasena), objetivo_mb)
 
 
 @router.post("/a-imagenes")
@@ -360,6 +361,9 @@ async def endpoint_numeros_pagina(
     tamano_fuente: float = Form(11.0),
     color: str = Form("#000000"),
     inicio: int = Form(1),
+    cifras: int = Form(1, ge=1, le=12),
+    prefijo: str = Form("", max_length=40),
+    sufijo: str = Form("", max_length=40),
     contrasena: str | None = Form(None),
     ajustes: Ajustes = Depends(obtener_ajustes),
 ):
@@ -374,6 +378,9 @@ async def endpoint_numeros_pagina(
         tamano_fuente=tamano_fuente,
         color=color,
         inicio=inicio,
+        cifras=cifras,
+        prefijo=prefijo,
+        sufijo=sufijo,
         contrasena=_norm(contrasena),
     )
 

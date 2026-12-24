@@ -40,8 +40,12 @@ function semitamano(texto, negrita, tamano, rotacion = 0) {
   return [mw * c + mh * sn, mw * sn + mh * c]
 }
 
-function textoNumero(formato, inicio, total) {
+function textoNumero({ formato, inicio, prefijo, cifras, sufijo }, total) {
   const n = Number(inicio) || 0
+  if (formato === 'folio') {
+    const signo = n < 0 ? '-' : ''
+    return `${prefijo}${signo}${String(Math.abs(n)).padStart((Number(cifras) || 1) - signo.length, '0')}${sufijo}`
+  }
   return (formato || '{n}').replace('{n}', String(n)).replace('{total}', String(n + total - 1))
 }
 
@@ -67,7 +71,7 @@ export default function VistaPrevia({ tipo, pagina, valores, total }) {
   let encima = null
   let pie = 'Así quedará la página 1 (vista aproximada)'
   if (tipo === 'numero') {
-    const texto = textoNumero(valores.formato, valores.inicio, total)
+    const texto = textoNumero(valores, total)
     const pos = sitio(...semitamano(texto, false, Number(valores.tamano_fuente)))
     pie = `El número irá donde está el círculo: «${texto}» (vista aproximada)`
     // A este tamaño el numero real es diminuto: un circulo marca el sitio.

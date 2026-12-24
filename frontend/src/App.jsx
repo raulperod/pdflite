@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Tablero from './componentes/Tablero.jsx'
 import VistaHerramienta from './componentes/VistaHerramienta.jsx'
 import Albaranes from './componentes/Albaranes.jsx'
@@ -50,6 +50,15 @@ export default function App() {
   const buscarRef = useRef(null)
   const volverRef = useRef(null) // "Volver a abrirla": recibe el foco al cerrar
   const [enfocarVolver, setEnfocarVolver] = useState(false)
+  // "Seguir con este PDF": la herramienta se abre de nuevo (otra vuelta) y su
+  // zona de subida recoge el archivo que espera.
+  const pendienteRef = useRef(null)
+  const [vueltas, setVueltas] = useState({})
+  const tomarPendiente = useCallback(() => {
+    const archivo = pendienteRef.current
+    pendienteRef.current = null
+    return archivo
+  }, [])
   const bufferRef = useRef({ digitos: '', temporizador: null })
 
   useEffect(() => {
@@ -84,6 +93,14 @@ export default function App() {
     setApartadaId(id === apartadaId ? null : activaId)
     setActivaId(id)
     setFiltro('')
+  }
+
+  function seguirCon(id, resultado) {
+    pendienteRef.current = new File([resultado.blob], resultado.nombre, { type: 'application/pdf' })
+    setVueltas((v) => ({ ...v, [id]: (v[id] ?? 0) + 1 }))
+    tomar(id)
+    // Desde «Tus resultados» (al final en el movil) se sube al trabajo.
+    document.getElementById('banco')?.scrollIntoView?.({ block: 'start' })
   }
 
   function cerrar() {
@@ -168,7 +185,7 @@ export default function App() {
   const montadas = [activa, apartada].filter(Boolean)
 
   return (
-    <TrabajosProvider herramientaActual={activa}>
+    <TrabajosProvider herramientaActual={activa} seguirCon={seguirCon} tomarPendiente={tomarPendiente}>
       <div className={`app ${activa ? 'app--trabajando' : ''}`}>
         <a className="saltar" href="#banco">Saltar al área de trabajo</a>
         <header className="placa">
@@ -248,7 +265,7 @@ export default function App() {
             )}
 
             {montadas.map((h) => (
-              <div key={h.id} hidden={h.id !== activaId}>
+              <div key={`${h.id}-${vueltas[h.id] ?? 0}`} hidden={h.id !== activaId}>
                 <VistaHerramienta herramienta={h} visible={h.id === activaId} onCerrar={cerrar} />
               </div>
             ))}

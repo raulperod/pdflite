@@ -151,12 +151,12 @@ sin ellas.
 | `/eliminar-paginas` | `archivo`, `paginas` | PDF |
 | `/reordenar` | `archivo`, `orden` (permutación `3,1,2`) | PDF |
 | `/rotar` | `archivo`, `grados` (90/180/270), `paginas` (o todas) | PDF |
-| `/comprimir` | `archivo`, `nivel` (baja/media/alta) | PDF |
+| `/comprimir` | `archivo`, `nivel` (baja/media/alta/objetivo), `objetivo_mb` (con `objetivo`: cuánto debe pesar como máximo; si no se consigue, sale el más pequeño) | PDF |
 | `/a-imagenes` | `archivo`, `formato` (png/jpg), `dpi` | imagen o **ZIP** |
 | `/proteger` | `archivo`, `contrasena` (nueva) | PDF cifrado (AES-256) |
 | `/desproteger` | `archivo`, `contrasena` (actual; sobra si el PDF se abre sin ella) | PDF sin cifrado ni restricciones |
 | `/marca-agua` | `archivo`, `tipo` (texto/imagen), `texto`/`imagen`, `posicion`, `opacidad`, `tamano_fuente`, `rotacion`, `color`, `escala_imagen` | PDF |
-| `/numeros-pagina` | `archivo`, `posicion`, `formato` (`{n}`, `{n}/{total}`), `tamano_fuente`, `color`, `inicio` | PDF |
+| `/numeros-pagina` | `archivo`, `posicion`, `formato` (`{n}`, `{n}/{total}`), `tamano_fuente`, `color`, `inicio`, `cifras` (rellena con ceros), `prefijo`, `sufijo` | PDF |
 | `/insertar` | `archivo_base`, `archivo_insertar`, `posicion` | PDF combinado |
 | `/info` | `archivo` | **JSON** (páginas, tamaño, autor, fechas, cifrado…) |
 | `/metadatos` | `archivo`, `titulo`, `autor`, `asunto`, `palabras_clave` | PDF |

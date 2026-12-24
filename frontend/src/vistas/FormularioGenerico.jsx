@@ -9,6 +9,7 @@ import NotaOriginal from '../componentes/NotaOriginal.jsx'
 import VistaPrevia from '../componentes/VistaPrevia.jsx'
 import ResultadoDescarga from '../componentes/ResultadoDescarga.jsx'
 import { camposVisibles, valoresIniciales } from '../logica/campos.js'
+import { tamanoLegible } from '../logica/formato.js'
 import { enviarJSON, enviarYDescargar } from '../api'
 
 // Formulario configurable para las herramientas "genericas": un archivo PDF +
@@ -124,13 +125,17 @@ export default function FormularioGenerico({ herramienta }) {
       if (c.tipo === 'archivo-imagen') {
         if (val) fd.append(c.nombre, val)
       } else if (val !== '' && val !== null && val !== undefined) {
-        fd.append(c.nombre, val)
+        fd.append(c.nombre, c.opciones?.find((o) => o.valor === val)?.envia ?? val)
       }
     }
 
     setCargando(true)
     try {
       const res = await enviarYDescargar(herramienta.endpoint, fd, 'resultado.pdf')
+      const tope = valores.nivel === 'objetivo' ? Number(valores.objetivo_mb) * 1024 * 1024 : 0
+      if (tope && res.blob.size > tope) {
+        res.aviso = `No se pudo bajar de ${tamanoLegible(tope)}: quedó en ${tamanoLegible(res.blob.size)}, lo más pequeño que se consiguió. Si necesitas menos, divídelo en partes.`
+      }
       setResultado(res)
     } catch (err) {
       if (err.pideContrasena && !quitaClave) setPideClave(true)

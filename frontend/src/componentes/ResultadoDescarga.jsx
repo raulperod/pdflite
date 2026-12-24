@@ -3,6 +3,7 @@ import { descargarBlob } from '../api'
 import { useTrabajos } from '../trabajos.jsx'
 import Icono from './Icono.jsx'
 import BotonCompartir from './BotonCompartir.jsx'
+import SeguirCon from './SeguirCon.jsx'
 import { resumenResultado } from '../logica/formato.js'
 
 // Resultado listo para descargar. Ademas lo deja como albaran en el banco.
@@ -33,6 +34,7 @@ export default function ResultadoDescarga({ resultado, onReiniciar, onOtroArchiv
         <p className="resultado__detalle">
           {resultado.nombre} · {resumenResultado(resultado, herramientaActual?.id === 'comprimir')}
         </p>
+        {resultado.aviso && <p className="resultado__aviso">{resultado.aviso}</p>}
       </div>
       <div className="resultado__acciones">
         <button type="button" ref={descargar} className="boton boton--primario" onClick={() => descargarBlob(resultado.blob, resultado.nombre)}>
@@ -58,6 +60,7 @@ export default function ResultadoDescarga({ resultado, onReiniciar, onOtroArchiv
           )
         )}
       </div>
+      <SeguirCon resultado={resultado} />
     </div>
   )
 }

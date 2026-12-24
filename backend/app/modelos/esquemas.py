@@ -29,6 +29,7 @@ class NivelCompresion(str, Enum):
     BAJA = "baja"
     MEDIA = "media"
     ALTA = "alta"
+    OBJETIVO = "objetivo"  # usa el campo "objetivo_mb"
 
 
 class ModoDivision(str, Enum):

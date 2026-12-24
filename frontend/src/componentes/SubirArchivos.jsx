@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Icono from './Icono.jsx'
+import { useTrabajos } from '../trabajos.jsx'
 
 // Zona de subida con arrastrar y soltar (drag & drop) + selector de archivos.
 // Controlado: informa de los File seleccionados via onSeleccion.
@@ -24,6 +25,13 @@ export default function SubirArchivos({
   useEffect(() => {
     if (enfocar) zonaRef.current?.focus()
   }, [enfocar])
+  // Se llego con «Seguir con este PDF»: el archivo ya esta elegido.
+  const { tomarPendiente } = useTrabajos()
+  useEffect(() => {
+    const archivo = acepta === 'pdf' ? tomarPendiente() : null
+    if (archivo) onSeleccion([archivo])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [arrastrando, setArrastrando] = useState(false)
   const cfg = ACEPTA[acepta] || ACEPTA.pdf
 
