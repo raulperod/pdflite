@@ -23,3 +23,15 @@ export function encajar(hueco, forma) {
   const h = w / forma
   return { x: hueco.x + (hueco.w - w) / 2, y: hueco.y + (hueco.h - h) / 2, w, h }
 }
+
+// Lo mismo, con su tamaño real, en una hoja de otras medidas ([ancho, alto]). Si
+// no cabe, se encoge entero.
+export function enOtraHoja(cosa, [ancho, alto], [ancho2, alto2]) {
+  if (cosa.w === undefined) return { tamano: (cosa.tamano * alto) / alto2 }
+  let w = (cosa.w * ancho) / ancho2
+  let h = (cosa.h * alto) / alto2
+  const f = Math.min(1, 1 / w, 1 / h)
+  w *= f
+  h *= f
+  return { x: entre(cosa.x, 0, 1 - w), y: entre(cosa.y, 0, 1 - h), w, h }
+}

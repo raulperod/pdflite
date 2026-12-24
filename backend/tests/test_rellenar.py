@@ -2,6 +2,9 @@
 
 import io
 import json
+import subprocess
+import sys
+import time
 
 import fitz
 import pytest
@@ -313,3 +316,200 @@ class TestEscribirEncima:
     def test_nombre_y_procesos_de_verdad(self, cliente_real):
         r = cliente_real.post("/api/pdf/rellenar", files={"archivo": ("mi hoja.pdf", _formulario())}, data={"cambios": json.dumps({"campos": {"nombre": "Ana"}})})
         assert r.status_code == 200 and "rellenado" in r.headers["content-disposition"]
+
+
+def _campo(doc, nombre):
+    return next(w.xref for p in doc for w in p.widgets() if w.field_name == nombre)
+
+
+def _con(nombre, **claves):
+    """El formulario de siempre con algo cambiado en uno de sus campos."""
+    doc = fitz.open(stream=_formulario())
+    x = _campo(doc, nombre)
+    for clave, valor in claves.items():
+        doc.xref_set_key(x, clave.replace("_", "/"), valor)
+    return doc
+
+
+def _hoja_simple(objetos, contenido=b""):
+    """Un PDF escrito a mano: `objetos` son los que siguen al 10; el 3 es la pagina."""
+    todos = {1: "<</Type/Catalog/Pages 2 0 R/AcroForm 4 0 R>>", 2: "<</Type/Pages/Kids[3 0 R]/Count 1>>", 5: "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>", **objetos}
+    salida, sitios = b"%PDF-1.7\n", {}
+    for n, texto in {**todos, 6: f"<</Length {len(contenido)}>>\nstream\n{contenido.decode()}\nendstream"}.items():
+        sitios[n] = len(salida)
+        salida += f"{n} 0 obj\n{texto}\nendobj\n".encode("latin-1")
+    tabla = len(salida)
+    total = max(sitios) + 1
+    salida += f"xref\n0 {total}\n".encode()
+    for n in range(total):
+        salida += b"%010d 00000 n \n" % sitios[n] if n in sitios else b"0000000000 65535 f \n"
+    return salida + f"trailer\n<</Size {total}/Root 1 0 R>>\nstartxref\n{tabla}\n%%EOF".encode()
+
+
+class TestFormulariosRaros:
+    @pytest.mark.parametrize("nombre", ["S#ED", "a#2Fb", "x" * 120])
+    def test_casilla_con_un_nombre_raro(self, campos, rellenar, nombre):
+        doc = fitz.open(stream=_formulario())
+        x = _campo(doc, "acepto")
+        datos = doc.tobytes(expand=255).replace(b"/Yes", f"/{nombre}".encode())
+        assert x
+        doc = fitz.open(stream=datos)  # la biblioteca rehace la tabla
+        c = next(c for c in campos(doc.tobytes())["campos"] if c["nombre"] == "acepto")
+        r = rellenar(doc.tobytes(), campos={"acepto": c["partes"][0]["estado"]})
+        assert _oscuro(_abrir(r)[0], (55, 305, 65, 315)) < 90
+        r = rellenar(doc.tobytes(), fijar=False, campos={"acepto": c["partes"][0]["estado"]})
+        assert next(c for c in campos(r.content)["campos"] if c["nombre"] == "acepto")["valor"]
+
+    @pytest.mark.parametrize("marca", ["2", "32", "36", "capa"])
+    def test_lo_oculto_no_aparece_al_fijar(self, campos, rellenar, marca):
+        doc = _con("nombre", V="(SECRETO)", AP="null", **({} if marca == "capa" else {"F": marca}))
+        if marca == "capa":
+            capa = doc.add_ocg("oculta", on=False)
+            doc.xref_set_key(_campo(doc, "nombre"), "OC", f"{capa} 0 R")
+        datos = doc.tobytes()
+        assert "nombre" not in {c["nombre"] for c in campos(datos)["campos"]}
+        fin = _abrir(rellenar(datos, campos={"rfc": "X"}))
+        assert "SECRETO" not in fin[0].get_text() and "no tocar" in fin[0].get_text()
+
+    @pytest.mark.parametrize("fijar", [True, False])
+    def test_campo_escrito_dentro_de_la_lista_de_la_pagina(self, campos, rellenar, fijar):
+        widget = "<</Type/Annot/Subtype/Widget/FT/Tx/T(a)/F 4/Rect[50 700 300 722]/DA(/H 11 Tf 0 g)>>"
+        datos = _hoja_simple({
+            3: f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Resources<</Font<</H 5 0 R>>>>/Contents 6 0 R/Annots[11 0 R {widget}]>>",
+            4: "<</Fields[11 0 R]/DR<</Font<</H 5 0 R>>>>/DA(/H 11 Tf 0 g)>>",
+            11: "<</Type/Annot/Subtype/Widget/FT/Tx/T(b)/F 4/Rect[50 600 300 622]>>",
+        })
+        assert {c["nombre"] for c in campos(datos)["campos"]} == {"a", "b"}
+        r = rellenar(datos, fijar=fijar, campos={"a": "PRIMERO", "b": "SEGUNDO"})
+        texto = _abrir(r)[0].get_text()
+        assert "PRIMERO" in texto and "SEGUNDO" in texto
+        if not fijar:
+            assert {c["nombre"]: c["valor"] for c in campos(r.content)["campos"]} == {"a": "PRIMERO", "b": "SEGUNDO"}
+
+    def test_sin_fijar_no_se_pone_nada_debajo_de_un_campo(self, rellenar):
+        encima = [{"pagina": 1, "x": 60 / 600, "y": 80 / 800, "tamano": 0.02, "texto": "tapado"}]
+        r = rellenar(_formulario(), fijar=False, textos=encima)
+        assert r.status_code == 400 and "página 1" in r.json()["error"]
+        assert "tapado" in _abrir(rellenar(_formulario(), textos=encima))[0].get_text()
+        encima[0]["x"] = 0.6
+        assert "tapado" in _abrir(rellenar(_formulario(), fijar=False, textos=encima))[0].get_text()
+
+    def test_firma_sobre_su_hueco_sin_fijar(self, rellenar):
+        doc = _con("nombre", FT="/Sig", V="null")  # con fondo de color
+        fin = _abrir(_firmar(lambda *a, **k: rellenar(*a, fijar=False, **k), doc.tobytes(), _png(), [1], x=50 / 600, y=78 / 800, w=250 / 600, h=22 / 800))
+        assert fin[0].get_pixmap().pixel(200, 83)[2] > 120 > fin[0].get_pixmap().pixel(200, 83)[0]
+
+    def test_opciones_elegidas_que_no_caben_a_la_vista(self, rellenar):
+        opciones = "".join(f"(mes{i})" for i in range(30))
+        doc = _con("meses", Opt=f"[{opciones}]", V="null", I="null")
+        texto = _abrir(rellenar(doc.tobytes(), campos={"meses": ["mes2", "mes25"]}))[0].get_text()
+        assert "mes2\n" in texto and "mes25" in texto
+
+    def test_paginas_que_comparten_contenido(self, rellenar):
+        widget = "<</Type/Annot/Subtype/Widget/FT/Tx/T({0})/F 4/Rect[50 700 300 722]/DA(/H 11 Tf 0 g)>>"
+        pagina = "<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Resources 13 0 R/Contents 14 0 R/Annots[{0} 0 R]>>"
+        datos = _hoja_simple({
+            2: "<</Type/Pages/Kids[3 0 R 10 0 R]/Count 2>>", 3: pagina.format(11), 10: pagina.format(12),
+            4: "<</Fields[11 0 R 12 0 R]/DR<</Font<</H 5 0 R>>>>>>", 11: widget.format("a"), 12: widget.format("b"),
+            13: "<</Font<</H 5 0 R>>/XObject<<>>>>", 14: "[6 0 R]",
+        }, b"q Q")
+        fin = _abrir(rellenar(datos, campos={"a": "AAA", "b": "BBB"}))
+        assert [p.get_text().split() for p in fin] == [["AAA"], ["BBB"]]
+
+    def test_xfa_sin_campos(self, campos, rellenar):
+        datos = _hoja_simple({
+            3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Resources<<>>/Contents 6 0 R>>", 4: "<</Fields[]/XFA 11 0 R>>",
+            11: "<</Length 6>>\nstream\n<xdp/>\nendstream",
+        })
+        assert campos(datos)["xfa"]
+        r = rellenar(datos, textos=[{"pagina": 1, "x": 0.1, "y": 0.1, "tamano": 0.02, "texto": "hola"}])
+        assert "hola" in _abrir(r)[0].get_text() and not campos(r.content)["xfa"]
+
+    def test_tildes_en_dos_piezas(self, rellenar):
+        r = rellenar(_formulario(), campos={"nombre": "Jose\u0301"}, textos=[{"pagina": 1, "x": 0.6, "y": 0.1, "tamano": 0.02, "texto": "A\u0301vila"}])
+        assert "José" in _abrir(r)[0].get_text() and "Ávila" in _abrir(r)[0].get_text()
+
+    @pytest.mark.parametrize("cambios", [{"campos": {"nombre": "\ud800"}}, {"campos": {"acepto": "9" * 5000}}])
+    def test_valores_imposibles(self, rellenar, cambios):
+        assert rellenar(_formulario(), **cambios).status_code == 400
+
+    @pytest.mark.parametrize("que", ["padre en bucle", "nombre roto", "aspecto roto"])
+    def test_formulario_danado(self, cliente, que):
+        doc = fitz.open(stream=_formulario())
+        x = _campo(doc, "acepto")
+        if que == "padre en bucle":
+            otro = doc.get_new_xref()
+            doc.update_object(otro, f"<</Parent {x} 0 R>>")
+            doc.xref_set_key(x, "Parent", f"{otro} 0 R")
+            doc.xref_set_key(x, "FT", "null")
+        elif que == "nombre roto":
+            doc.xref_set_key(x, "T", "<FEFFD800>")
+        else:
+            doc.xref_set_key(x, "AP", "(x)")
+        datos = doc.tobytes()
+        r = cliente.post("/api/pdf/campos", files={"archivo": ("a.pdf", datos)})
+        assert r.status_code in (200, 422)
+        if r.status_code == 200:
+            for c in r.json()["campos"]:
+                if c["tipo"] == "casilla":
+                    r = cliente.post("/api/pdf/rellenar", files={"archivo": ("a.pdf", datos)}, data={"cambios": json.dumps({"campos": {c["nombre"]: "0"}})})
+                    assert r.status_code in (200, 422)
+
+
+class TestSinPasarse:
+    """Nada de esto debe tardar ni llenar la memoria."""
+
+    @pytest.fixture(autouse=True)
+    def _pronto(self):
+        inicio = time.perf_counter()
+        yield
+        assert time.perf_counter() - inicio < 6
+
+    def test_texto_seguido_sin_espacios(self, rellenar):
+        assert "x" * 30 in _abrir(rellenar(_formulario(), campos={"notas": "x" * 700}))[0].get_text()
+        assert rellenar(_formulario(), campos={"notas": "x" * 1000}).status_code in (200, 400)
+
+    def test_valor_enorme_que_ya_venia(self, rellenar):
+        doc = _con("notas", V=f"({'x' * 200_000})", AP="null")
+        assert rellenar(doc.tobytes(), campos={"rfc": "X"}).status_code == 200
+
+    def test_muchisimas_casillas(self, rellenar):
+        doc = _con("rfc", MaxLen="20000000", V="(abc)", AP="null")
+        assert "abc" in _abrir(rellenar(doc.tobytes(), campos={"nombre": "Ana"}))[0].get_text()
+
+    @pytest.mark.parametrize("tamano", ["1000000", "99999999999999999999"])
+    def test_letra_enorme(self, rellenar, tamano):
+        for nombre in ("notas", "nombre", "meses"):
+            doc = _con(nombre, DA=f"(/Helv {tamano} Tf 0 g)")
+            r = rellenar(doc.tobytes(), campos={nombre: ["Marzo"] if nombre == "meses" else "Ana"})
+            assert _abrir(r)[0].get_text()
+
+    def test_listas_que_comparten_miles_de_opciones(self, cliente):
+        doc = fitz.open(stream=_formulario())
+        opciones = doc.get_new_xref()
+        doc.update_object(opciones, "[" + "".join(f"(opcion {i})" for i in range(5000)) + "]")
+        listas = []
+        for i in range(400):
+            x = doc.get_new_xref()
+            doc.update_object(x, f"<</Type/Annot/Subtype/Widget/FT/Ch/T(l{i})/F 4/Rect[10 10 90 30]/Opt {opciones} 0 R>>")
+            listas.append(f"{x} 0 R")
+        doc.xref_set_key(doc[0].xref, "Annots", f"[{' '.join(listas)}]")
+        datos, inicio = doc.tobytes(), time.perf_counter()
+        r = cliente.post("/api/pdf/campos", files={"archivo": ("a.pdf", datos)})
+        assert time.perf_counter() - inicio < 3
+        assert r.status_code == 422 and "opciones" in r.json()["error"]
+
+    def test_cientos_de_firmas_en_una_hoja(self, rellenar, crear_pdf):
+        assert _firmar(rellenar, crear_pdf(1), _png(), [1] * 800).status_code == 200
+
+
+def test_mupdf_no_escribe_contenido_en_los_registros(crear_pdf, tmp_path):
+    doc = fitz.open(stream=crear_pdf(1))
+    doc.update_stream(doc[0].get_contents()[0], b"BT SECRETO2 ET")
+    (tmp_path / "a.pdf").write_bytes(doc.tobytes())
+    codigo = (
+        "import sys; from app.config import Ajustes; from app.servicios.miniaturas import generar_miniaturas;"
+        "print(generar_miniaturas(open(sys.argv[1], 'rb').read(), Ajustes(_env_file=None)).numero_paginas)"
+    )
+    r = subprocess.run([sys.executable, "-c", codigo, str(tmp_path / "a.pdf")], capture_output=True, text=True, timeout=30)
+    assert r.stdout.strip().endswith("1") and "SECRETO2" not in r.stdout + r.stderr

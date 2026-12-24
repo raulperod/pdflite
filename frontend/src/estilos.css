@@ -660,4 +660,6 @@ select.control { appearance: none; background-image: linear-gradient(45deg, tran
 @media (max-width: 900px) {
   /* En el móvil la hoja entera saldría ilegible: se ve ampliada y se desplaza */
   .lienzo--rellenable { width: 760px; }
+  .crear-firma form { gap: 14px; padding: 16px; }
+  .crear-firma__lienzo { height: 180px; }
 }

@@ -14,6 +14,7 @@ const MODOS = [
 export default function CrearFirma({ onLista, onCerrar }) {
   const ventana = useRef(null)
   const lienzo = useRef(null)
+  const cerrada = useRef(false) // lo que se estuviera preparando ya no vale
   const trazo = useRef(null) // { puntero, puntos }
   const [modo, setModo] = useState('dibujar')
   const [tinta, setTinta] = useState(TINTAS[0].valor)
@@ -89,8 +90,9 @@ export default function CrearFirma({ onLista, onCerrar }) {
         const r = lienzo.current.getBoundingClientRect()
         firma = await firmaDeTrazos(trazos, r.width, r.height, tinta)
       } else if (modo === 'escribir') firma = await firmaDeTexto(nombre.trim(), tinta)
-      onLista(firma)
+      if (!cerrada.current) onLista(firma)
     } catch (err) {
+      if (cerrada.current) return
       setError(err.message)
       setOcupado(false)
     }
@@ -98,7 +100,7 @@ export default function CrearFirma({ onLista, onCerrar }) {
 
   const lista = { dibujar: trazos.length > 0, escribir: Boolean(nombre.trim()), foto: Boolean(foto) }[modo]
   return (
-    <dialog ref={ventana} className="crear-firma" aria-labelledby="crear-firma-titulo" onClose={onCerrar}>
+    <dialog ref={ventana} className="crear-firma" aria-labelledby="crear-firma-titulo" onClose={() => { cerrada.current = true; onCerrar() }}>
       <form onSubmit={usar}>
         <h2 id="crear-firma-titulo">Tu firma</h2>
         <Segmentos etiqueta="Cómo hacerla" nombre="modo-firma" opciones={MODOS} valor={modo} onCambio={(v) => { setModo(v); setError(null) }} />
@@ -138,7 +140,7 @@ export default function CrearFirma({ onLista, onCerrar }) {
         {modo !== 'foto' && <Segmentos etiqueta="Tinta" nombre="tinta-firma" opciones={TINTAS} valor={tinta} onCambio={setTinta} />}
 
         <Alerta tipo="error" onCerrar={() => setError(null)}>{error}</Alerta>
-        <p className="campo__ayuda">Es la imagen de tu firma, no una firma electrónica con certificado. No se guarda: al cerrar la herramienta se borra.</p>
+        <p className="campo__ayuda">Es la imagen de tu firma, no una firma electrónica con certificado. No se guarda en ningún sitio: se pierde al cerrar esta página.</p>
         <div className="crear-firma__pie">
           <button type="submit" className="boton boton--primario" disabled={!lista || ocupado}>{ocupado ? 'Preparando…' : 'Usar esta firma'}</button>
           <button type="button" className="boton boton--secundario" onClick={() => ventana.current.close()}><Icono nombre="ui-cerrar" /> Cancelar</button>

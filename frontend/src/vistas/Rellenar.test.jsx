@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 vi.mock('../logica/firma.js', async (original) => ({ ...(await original()), firmaDeTexto: vi.fn(), firmaDeTrazos: vi.fn(), firmaDeFoto: vi.fn() }))
@@ -27,9 +27,9 @@ const CAMPOS = [
   campo('Página dos', 'texto', { partes: [parte({ pagina: 2 })] }),
 ]
 
-async function abrir({ campos = [], total = 3, ...mas } = {}) {
+async function abrir({ campos = [], total = 3, hojas, ...mas } = {}) {
   enviarJSON.mockImplementation(async (ruta) => {
-    if (ruta === 'campos') return { campos, hojas: Array.from({ length: total }, () => [600, 800]), firmado: false, xfa: false, ...mas }
+    if (ruta === 'campos') return { campos, hojas: hojas ?? Array.from({ length: total }, () => [600, 800]), firmado: false, xfa: false, ...mas }
     return { numero_paginas: total, restringido: false, paginas: [1, 2, 3].slice(0, total).map((n) => ({ pagina: n, ancho: 600, alto: 800, imagen: `data:,${n}` })) }
   })
   const r = render(<Rellenar />)
@@ -154,6 +154,54 @@ describe('Rellenar', () => {
     expect((cambios.firmas[0].w * 600) / (cambios.firmas[0].h * 800)).toBeCloseTo(3)
     expect(imagenes).toHaveLength(1)
     expect(screen.getAllByText(/no una firma electrónica/i).length).toBeGreaterThan(0)
+  })
+
+  it('al repetir, la firma no se deforma en hojas de otra medida ni se sale', async () => {
+    const { container } = await abrir({ hojas: [[600, 800], [800, 600], [200, 100]] })
+    await crearFirma()
+    tocar(container, 90, 95)
+    fireEvent.click(boton('Repetir en todas las páginas'))
+    fireEvent.click(boton('Crear el PDF'))
+    await waitFor(() => expect(enviarYDescargar).toHaveBeenCalled())
+    const { firmas } = mandado().cambios
+    const hojas = [[600, 800], [800, 600], [200, 100]]
+    for (const f of firmas) {
+      const [ancho, alto] = hojas[f.pagina - 1]
+      expect((f.w * ancho) / (f.h * alto)).toBeCloseTo(3)
+      expect(f.x + f.w).toBeLessThanOrEqual(1.0001)
+      expect(f.y + f.h).toBeLessThanOrEqual(1.0001)
+    }
+    expect(firmas[0].w * 600).toBeCloseTo(firmas[1].w * 800)
+  })
+
+  it('repetir otra vez, desde cualquier copia, las coloca de nuevo sin duplicarlas', async () => {
+    const { container } = await abrir()
+    await crearFirma()
+    tocar(container, 50, 80)
+    fireEvent.click(boton('Repetir en todas las páginas'))
+    fireEvent.click(boton('Página siguiente'))
+    const copia = screen.getByRole('button', { name: /^Firma 1/ })
+    fireEvent.focus(copia)
+    fireEvent.keyDown(copia, { key: 'ArrowLeft' })
+    fireEvent.click(boton('Repetir en todas las páginas'))
+    fireEvent.click(boton('Crear el PDF'))
+    await waitFor(() => expect(enviarYDescargar).toHaveBeenCalled())
+    const { firmas } = mandado().cambios
+    expect(firmas.map((f) => f.pagina).sort()).toEqual([1, 2, 3])
+    expect(new Set(firmas.map((f) => f.x.toFixed(4))).size).toBe(1)
+  })
+
+  it('si se cancela mientras se prepara, la firma no aparece', async () => {
+    let terminar
+    firmaDeTexto.mockImplementation(() => new Promise((r) => { terminar = r }))
+    await abrir()
+    fireEvent.click(boton('Firma'))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Escribirla' }))
+    fireEvent.change(screen.getByLabelText('Tu nombre'), { target: { value: 'Ana' } })
+    fireEvent.click(boton('Usar esta firma'))
+    fireEvent.click(boton('Cancelar'))
+    await act(async () => terminar({ blob: new Blob(['x']), url: 'data:,', forma: 3 }))
+    expect(screen.queryByRole('list', { name: 'Tus firmas' })).toBeNull()
   })
 
   it('en un hueco de firma del formulario, la firma cae justo ahí', async () => {

@@ -11,7 +11,7 @@ import Icono from '../componentes/Icono.jsx'
 import ResultadoDescarga from '../componentes/ResultadoDescarga.jsx'
 import { insistir } from '../logica/cola.js'
 import { usePaginas } from '../logica/usePaginas.js'
-import { encajar, entre } from '../logica/zonas.js'
+import { encajar, enOtraHoja, entre } from '../logica/zonas.js'
 import { enviarJSON, enviarYDescargar } from '../api'
 
 const LETRA = 12 // puntos
@@ -145,10 +145,12 @@ export default function Rellenar() {
     tocado()
   }
   function repetir(cosa) {
+    // Las copias forman un grupo: repetir otra vez las cambia por otras nuevas.
+    const grupo = cosa.grupo ?? cosa.id
     const copias = Array.from({ length: total }, (_, i) => i + 1)
-      .filter((n) => n !== cosa.pagina && !cosas.some((c) => c.pagina === n && c.copiaDe === cosa.id))
-      .map((pagina) => ({ ...cosa, id: ++siguienteId, pagina, copiaDe: cosa.id }))
-    setCosas((prev) => [...prev, ...copias])
+      .filter((n) => n !== cosa.pagina)
+      .map((pagina) => ({ ...cosa, ...enOtraHoja(cosa, formulario.hojas[cosa.pagina - 1], formulario.hojas[pagina - 1]), id: ++siguienteId, pagina, grupo }))
+    setCosas((prev) => [...prev.filter((c) => c.id !== cosa.id && c.grupo !== grupo), { ...cosa, grupo }, ...copias])
     tocado()
   }
 
@@ -270,7 +272,7 @@ export default function Rellenar() {
                   ))}
                 </ul>
               )}
-              {firmas.length > 0 && <p className="campo__ayuda">Es la imagen de tu firma, no una firma electrónica con certificado. No se guarda en ningún sitio.</p>}
+              {firmas.length > 0 && <p className="campo__ayuda">Es la imagen de tu firma, no una firma electrónica con certificado. No se guarda en ningún sitio: se pierde al cerrar esta página.</p>}
 
               {seleccion && (
                 <div className="campo" role="group" aria-label="Lo que has elegido">

@@ -27,6 +27,10 @@ from pypdf.generic import (
 from ..config import Ajustes
 from .errores import ArchivoInvalido, ContrasenaIncorrecta, PDFCifrado
 
+# Sus avisos citan el contenido del documento y acabarian en los registros.
+fitz.TOOLS.mupdf_display_errors(False)
+fitz.TOOLS.mupdf_display_warnings(False)
+
 
 def abre_sin_contrasena(lector: PdfReader) -> bool:
     """El PDF esta cifrado solo para restringir (imprimir, editar...): cualquier
