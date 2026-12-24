@@ -156,7 +156,7 @@ sin ellas.
 | `/proteger` | `archivo`, `contrasena` (nueva) | PDF cifrado (AES-256) |
 | `/desproteger` | `archivo`, `contrasena` (actual; sobra si el PDF se abre sin ella) | PDF sin cifrado ni restricciones |
 | `/marca-agua` | `archivo`, `tipo` (texto/imagen), `texto`/`imagen`, `posicion`, `opacidad`, `tamano_fuente`, `rotacion`, `color`, `escala_imagen` | PDF |
-| `/numeros-pagina` | `archivo`, `posicion`, `formato` (`{n}`, `{n}/{total}`), `tamano_fuente`, `color`, `inicio`, `cifras` (rellena con ceros), `prefijo`, `sufijo` | PDF |
+| `/numeros-pagina` | `archivo`, `posicion`, `formato` (`{n}`, `{n}/{total}`), `tamano_fuente`, `color`, `inicio`, `total` (si el PDF es parte de otro mayor), `cifras` (rellena con ceros), `prefijo`, `sufijo` | PDF |
 | `/insertar` | `archivo_base`, `archivo_insertar`, `posicion` | PDF combinado |
 | `/info` | `archivo` | **JSON** (páginas, tamaño, autor, fechas, cifrado…) |
 | `/metadatos` | `archivo`, `titulo`, `autor`, `asunto`, `palabras_clave` | PDF |

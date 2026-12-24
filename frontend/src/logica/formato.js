@@ -47,3 +47,10 @@ export function resumenResultado(r, esCompresion = false) {
   partes.push(esCompresion && r.origenBytes ? ahorro(r.origenBytes, r.blob.size) : tamanoLegible(r.blob.size))
   return partes.join(' · ')
 }
+
+// Al comprimir a un tamaño: que decir si el resultado se paso. null si cumple.
+export function avisoTope(valores, bytes) {
+  const tope = valores.nivel === 'objetivo' ? Number(valores.objetivo_mb) * 1024 * 1024 : 0
+  if (!tope || bytes <= tope) return null
+  return `No se pudo bajar de ${tamanoLegible(tope)}: quedó en ${tamanoPreciso(bytes)}, lo más pequeño que se consiguió. Si necesitas menos, divídelo en partes.`
+}

@@ -1,15 +1,15 @@
 import { useMemo, useRef, useState } from 'react'
 import SubirArchivos from '../componentes/SubirArchivos.jsx'
 import ArchivoElegido from '../componentes/ArchivoElegido.jsx'
-import CampoOpcion from '../componentes/CampoOpcion.jsx'
+import OpcionesHerramienta from '../componentes/OpcionesHerramienta.jsx'
 import CampoClave from '../componentes/CampoClave.jsx'
 import Cargando from '../componentes/Cargando.jsx'
 import Alerta from '../componentes/Alerta.jsx'
 import NotaOriginal from '../componentes/NotaOriginal.jsx'
-import VistaPrevia from '../componentes/VistaPrevia.jsx'
 import ResultadoDescarga from '../componentes/ResultadoDescarga.jsx'
-import { camposVisibles, valoresIniciales } from '../logica/campos.js'
-import { tamanoLegible, tamanoPreciso } from '../logica/formato.js'
+import Lote from './Lote.jsx'
+import { anexarCampos, camposVisibles, faltaEnCampos, valoresIniciales } from '../logica/campos.js'
+import { avisoTope } from '../logica/formato.js'
 import { enviarJSON, enviarYDescargar } from '../api'
 
 // Formulario configurable para las herramientas "genericas": un archivo PDF +
@@ -17,6 +17,7 @@ import { enviarJSON, enviarYDescargar } from '../api'
 // - El archivo se revisa al elegirlo (no al final): si esta danado o protegido
 //   se dice en ese momento.
 // - Los campos `avanzado` quedan dentro de "Más opciones".
+// - Las que tienen `lote` admiten varios archivos: con mas de uno sigue Lote.jsx.
 // - Las herramientas con `vistaPrevia` muestran la primera pagina con el cambio.
 export default function FormularioGenerico({ herramienta }) {
   const campos = herramienta.campos || []
@@ -31,6 +32,7 @@ export default function FormularioGenerico({ herramienta }) {
   const [pideClave, setPideClave] = useState(false)
   const [clavePdf, setClavePdf] = useState('')
   const [enfocarSubida, setEnfocarSubida] = useState(false)
+  const [lote, setLote] = useState(null) // varios archivos a la vez
   // Cada archivo elegido abre un turno: la revision de uno anterior ya no escribe nada.
   const turno = useRef(0)
 
@@ -40,8 +42,6 @@ export default function FormularioGenerico({ herramienta }) {
     () => (quitaClave && revision.restringido ? [] : camposVisibles(campos, valores)),
     [campos, valores, quitaClave, revision.restringido]
   )
-  const basicos = visibles.filter((c) => !c.avanzado)
-  const avanzados = visibles.filter((c) => c.avanzado)
 
   function cambiar(nombre, valor) {
     setValores((v) => ({ ...v, [nombre]: valor }))
@@ -83,6 +83,7 @@ export default function FormularioGenerico({ herramienta }) {
   }
 
   function seleccionar(lista) {
+    if (lista.length > 1) return setLote(lista)
     setArchivos(lista)
     setResultado(null)
     setError(null)
@@ -101,41 +102,18 @@ export default function FormularioGenerico({ herramienta }) {
       setError('Selecciona un archivo PDF.')
       return
     }
-    // Validacion de campos requeridos visibles.
-    for (const c of visibles) {
-      if (c.requerido) {
-        const val = valores[c.nombre]
-        if (val === '' || val === null || val === undefined) {
-          setError(`Falta rellenar «${c.etiqueta}».`)
-          return
-        }
-      }
-      if (c.debeCoincidir && valores[c.nombre] !== valores[c.debeCoincidir]) {
-        setError('Las dos contraseñas no coinciden. Escríbelas de nuevo (puedes pulsar «Mostrar» para comprobarlas).')
-        return
-      }
-    }
+    const falta = faltaEnCampos(visibles, valores)
+    if (falta) return setError(falta)
 
     const fd = new FormData()
     fd.append('archivo', archivos[0])
     if (pideClave && clavePdf) fd.append('contrasena', clavePdf)
-    for (const c of visibles) {
-      const val = valores[c.nombre]
-      if (c.noEnviar) continue
-      if (c.tipo === 'archivo-imagen') {
-        if (val) fd.append(c.nombre, val)
-      } else if (val !== '' && val !== null && val !== undefined) {
-        fd.append(c.nombre, c.opciones?.find((o) => o.valor === val)?.envia ?? val)
-      }
-    }
+    anexarCampos(fd, visibles, valores)
 
     setCargando(true)
     try {
       const res = await enviarYDescargar(herramienta.endpoint, fd, 'resultado.pdf')
-      const tope = valores.nivel === 'objetivo' ? Number(valores.objetivo_mb) * 1024 * 1024 : 0
-      if (tope && res.blob.size > tope) {
-        res.aviso = `No se pudo bajar de ${tamanoLegible(tope)}: quedó en ${tamanoPreciso(res.blob.size)}, lo más pequeño que se consiguió. Si necesitas menos, divídelo en partes.`
-      }
+      res.aviso = avisoTope(valores, res.blob.size)
       setResultado(res)
     } catch (err) {
       if (err.pideContrasena && !quitaClave) setPideClave(true)
@@ -162,6 +140,18 @@ export default function FormularioGenerico({ herramienta }) {
     setValores(valoresIniciales(campos))
   }
 
+  if (lote) {
+    return (
+      <Lote
+        herramienta={herramienta}
+        archivos={lote}
+        valores={valores}
+        onCambio={cambiar}
+        onSalir={() => { setLote(null); otroArchivo() }}
+      />
+    )
+  }
+
   const archivoMalo = revision.estado === 'malo'
   const hayArchivo = archivos.length > 0
 
@@ -175,7 +165,7 @@ export default function FormularioGenerico({ herramienta }) {
           onCambiar={resultado || error ? null : otroArchivo}
         />
       ) : (
-        <SubirArchivos acepta={herramienta.acepta || 'pdf'} onSeleccion={seleccionar} enfocar={enfocarSubida} />
+        <SubirArchivos acepta={herramienta.acepta || 'pdf'} multiple={Boolean(herramienta.lote)} onSeleccion={seleccionar} enfocar={enfocarSubida} />
       )}
 
       {revision.estado === 'revisando' && <Cargando mensaje="Abriendo el documento…" />}
@@ -191,31 +181,15 @@ export default function FormularioGenerico({ herramienta }) {
         />
       )}
 
-      {!archivoMalo && (basicos.length > 0 || herramienta.vistaPrevia) && (
-        <div className={herramienta.vistaPrevia && revision.primera ? 'con-vista-previa' : undefined}>
-          <div className="formulario__opciones">
-            {basicos.length > 0 && (
-              <div className="campos">
-                {basicos.map((c) => (
-                  <CampoOpcion key={c.nombre} campo={c} valor={valores[c.nombre]} onCambio={cambiar} />
-                ))}
-              </div>
-            )}
-            {avanzados.length > 0 && (
-              <details className="mas-opciones">
-                <summary>Más opciones</summary>
-                <div className="campos">
-                  {avanzados.map((c) => (
-                    <CampoOpcion key={c.nombre} campo={c} valor={valores[c.nombre]} onCambio={cambiar} />
-                  ))}
-                </div>
-              </details>
-            )}
-          </div>
-          {herramienta.vistaPrevia && revision.primera && (
-            <VistaPrevia tipo={herramienta.vistaPrevia} pagina={revision.primera} valores={valores} total={revision.paginas || 1} />
-          )}
-        </div>
+      {!archivoMalo && (
+        <OpcionesHerramienta
+          herramienta={herramienta}
+          visibles={visibles}
+          valores={valores}
+          onCambio={cambiar}
+          primera={revision.primera}
+          total={revision.paginas}
+        />
       )}
 
       <Alerta

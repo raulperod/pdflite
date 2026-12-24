@@ -189,7 +189,7 @@ export default function App() {
   const montadas = [activa, apartada].filter(Boolean)
 
   return (
-    <TrabajosProvider herramientaActual={activa} seguirCon={seguirCon} tomarPendiente={tomarPendiente} entregas={entregas}>
+    <TrabajosProvider herramientaActual={activa} seguirCon={seguirCon} tomarPendiente={tomarPendiente} entregas={entregas} maxArchivos={limites?.max_archivos}>
       <div className={`app ${activa ? 'app--trabajando' : ''}`}>
         <a className="saltar" href="#banco">Saltar al área de trabajo</a>
         <header className="placa">

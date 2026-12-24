@@ -61,12 +61,16 @@ async function lanzarSiError(respuesta) {
   if (respuesta.ok) return
   let mensaje = mensajePorEstado(respuesta.status)
   let ocupado = false
+  let deOpciones = false
   try {
     const datos = await respuesta.json()
     ocupado = datos?.ocupado === true
     if (datos && datos.error) mensaje = datos.error
     // Los errores de validacion de FastAPI vienen en ingles: no se muestran tal cual.
-    else if (datos && datos.detail) mensaje = 'Falta un dato o alguno no es válido. Revisa las opciones e inténtalo de nuevo.'
+    else if (datos && datos.detail) {
+      mensaje = 'Falta un dato o alguno no es válido. Revisa las opciones e inténtalo de nuevo.'
+      deOpciones = true
+    }
   } catch {
     // respuesta sin cuerpo JSON
   }
@@ -74,6 +78,7 @@ async function lanzarSiError(respuesta) {
   error.estado = respuesta.status
   // El servidor tiene demasiadas tareas: el archivo esta bien, vale reintentar.
   error.ocupado = ocupado
+  error.deOpciones = deOpciones // con otro archivo pasaria lo mismo
   // El PDF esta protegido o la contrasena no vale: la vista puede pedirla.
   error.pideContrasena = /protegido con contraseña|contraseña del PDF es incorrecta/i.test(mensaje)
   throw error

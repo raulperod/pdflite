@@ -40,6 +40,7 @@ Frente a iLovePDF o Smallpdf, cuatro hechos que un servicio público no puede co
   - Seguridad: proteger con contraseña (AES-256), quitar contraseña (requiere la actual).
   - Edición ligera: marca de agua (texto o imagen; posición, opacidad, tamaño, rotación, color), números de página (posición, formato `{n}`/`{total}` y folio con prefijo y ceros), insertar un PDF dentro de otro.
   - Utilidad: información del PDF, editar metadatos.
+- Varios archivos a la vez en comprimir, proteger, quitar contraseña, marca de agua y números de página: un trabajo por archivo, de uno en uno, y un ZIP hecho en el navegador. La numeración puede seguir de un archivo a otro.
 - Las miniaturas de página se renderizan en el backend (`/api/pdf/miniaturas`).
 - Estados que toda herramienta debe expresar: vacío, archivo elegido, procesando, resultado descargable y error con mensaje claro (archivo corrupto, PDF cifrado, contraseña incorrecta, tipo no permitido, límite excedido).
 - Un PDF cifrado necesita su contraseña; algunos flujos (unir, reordenar con miniaturas) piden quitarla antes.

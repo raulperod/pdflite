@@ -21,3 +21,24 @@ export function esVisible(campo, valores) {
 export function camposVisibles(campos, valores) {
   return campos.filter((c) => esVisible(c, valores))
 }
+
+// Lo que impide enviar, en palabras; null si esta todo.
+export function faltaEnCampos(visibles, valores) {
+  for (const c of visibles) {
+    const val = valores[c.nombre]
+    if (c.requerido && (val === '' || val === null || val === undefined)) return `Falta rellenar «${c.etiqueta}».`
+    if (c.debeCoincidir && val !== valores[c.debeCoincidir]) {
+      return 'Las dos contraseñas no coinciden. Escríbelas de nuevo (puedes pulsar «Mostrar» para comprobarlas).'
+    }
+  }
+  return null
+}
+
+// Añade a un FormData los campos rellenos, tal como los espera el servidor.
+export function anexarCampos(fd, visibles, valores) {
+  for (const c of visibles) {
+    const val = valores[c.nombre]
+    if (c.noEnviar || val === '' || val === null || val === undefined) continue
+    fd.append(c.nombre, c.opciones?.find((o) => o.valor === val)?.envia ?? val)
+  }
+}

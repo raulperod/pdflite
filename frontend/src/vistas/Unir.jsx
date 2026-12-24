@@ -10,16 +10,11 @@ import NotaOriginal from '../componentes/NotaOriginal.jsx'
 import NombreArchivo from '../componentes/NombreArchivo.jsx'
 import ResultadoDescarga from '../componentes/ResultadoDescarga.jsx'
 import { aplanarRotaciones, describirGiro, normalizarAngulo } from '../logica/rotaciones.js'
-import { crearCola } from '../logica/cola.js'
+import { enColaDeRevision, insistir } from '../logica/cola.js'
 import { enviarJSON, enviarYDescargar } from '../api'
 import { useTrabajos } from '../trabajos.jsx'
 
 let contador = 0
-
-// El servidor hace dos trabajos a la vez: pedirle mas solo llenaria su cola.
-const enCola = crearCola(2)
-// Pausas entre intentos si esta ocupado: un minuto y medio, lo que puede durar un trabajo.
-const PAUSAS_MS = [3000, 6000, 12000, 24000, 45000]
 
 // Nombre corto para la etiqueta bajo cada hoja ("contrato · pág. 2").
 const corto = (nombre) => {
@@ -56,26 +51,14 @@ export default function Unir() {
   const actualizar = (clave, cambios) =>
     setItems((prev) => prev.map((it) => (it.clave === clave ? { ...it, ...cambios } : it)))
 
-  async function pedirInfo(clave, fd) {
-    for (let intento = 0; ; intento++) {
-      try {
-        return await enCola(() => (montada.current && vigentes.current.has(clave) ? enviarJSON('info', fd) : null))
-      } catch (err) {
-        if (!err.ocupado) throw err
-        if (intento === PAUSAS_MS.length) {
-          throw Object.assign(new Error('No se pudo revisar: el servidor está ocupado. Quita el archivo y vuelve a añadirlo.'), { ocupado: true })
-        }
-        await new Promise((r) => setTimeout(r, PAUSAS_MS[intento]))
-      }
-    }
-  }
-
   async function revisar(clave, file, contrasena = '') {
     const fd = new FormData()
     fd.append('archivo', file)
     if (contrasena) fd.append('contrasena', contrasena)
     try {
-      const info = await pedirInfo(clave, fd)
+      const info = await insistir(() =>
+        enColaDeRevision(() => (montada.current && vigentes.current.has(clave) ? enviarJSON('info', fd) : null))
+      )
       if (!info) return
       if (info.cifrado && !info.numero_paginas) {
         actualizar(clave, { estado: 'protegido', aviso: contrasena ? 'Esa contraseña no abre este PDF.' : null })
@@ -83,7 +66,11 @@ export default function Unir() {
         actualizar(clave, { estado: 'ok', paginas: info.numero_paginas, restringido: info.restringido, aviso: null })
       }
     } catch (err) {
-      actualizar(clave, { estado: 'danado', aviso: err.message, ocupado: Boolean(err.ocupado) })
+      actualizar(clave, {
+        estado: 'danado',
+        aviso: err.ocupado ? 'No se pudo revisar: el servidor está ocupado. Quita el archivo y vuelve a añadirlo.' : err.message,
+        ocupado: Boolean(err.ocupado),
+      })
     }
   }
 

@@ -570,3 +570,12 @@ select.control { appearance: none; background-image: linear-gradient(45deg, tran
 .instalar p { flex: 1 1 240px; margin: 0; font-size: 15px; }
 .instalar b { color: var(--tinta); }
 .aviso-sesion { position: sticky; top: 0; z-index: 20; }
+
+/* ---------------- Varios archivos a la vez ---------------- */
+.lote__opciones { min-width: 0; margin: 0; padding: 0; border: 0; }
+.lista-archivos--fija .reordenable__item { cursor: default; padding-left: 0; }
+.ficha-archivo--listo .ficha-archivo__estado .icono { fill: var(--hecho); }
+.ficha-archivo--procesando { font-weight: 600; box-shadow: inset 4px 0 0 var(--trazo); }
+.ficha-archivo--error .ficha-archivo__estado { color: var(--corte-texto); font-weight: 600; }
+.ficha-archivo--omitido .ficha-archivo__nombre { color: var(--tinta-2); }
+.ficha-archivo__aviso { font-size: 15px; font-weight: 600; }

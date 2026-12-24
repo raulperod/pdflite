@@ -174,6 +174,7 @@ export const HERRAMIENTAS = [
   {
     id: 'comprimir',
     endpoint: 'comprimir',
+    lote: { verbo: 'Comprimir' }, // admite varios archivos: «Comprimir 3 PDF»
     titulo: 'Comprimir PDF',
     descripcion: 'Hace el PDF más ligero para enviarlo por correo.',
     numero: 9,
@@ -255,6 +256,7 @@ export const HERRAMIENTAS = [
   {
     id: 'proteger',
     endpoint: 'proteger',
+    lote: { verbo: 'Proteger' }, // admite varios archivos: «Proteger 3 PDF»
     titulo: 'Proteger con contraseña',
     descripcion: 'Pon una contraseña para que solo quien la sepa pueda abrirlo.',
     numero: 11,
@@ -286,6 +288,7 @@ export const HERRAMIENTAS = [
   {
     id: 'desproteger',
     endpoint: 'desproteger',
+    lote: { verbo: 'Quitar contraseña a' }, // admite varios archivos: «Quitar contraseña a 3 PDF»
     titulo: 'Quitar contraseña',
     descripcion: 'Quita la contraseña de un PDF (necesitas saberla).',
     numero: 12,
@@ -310,6 +313,7 @@ export const HERRAMIENTAS = [
   {
     id: 'marca-agua',
     endpoint: 'marca-agua',
+    lote: { verbo: 'Añadir marca de agua a' }, // admite varios archivos: «Añadir marca de agua a 3 PDF»
     titulo: 'Añadir marca de agua',
     descripcion: 'Añade un texto o logo encima de cada página, p. ej. «BORRADOR».',
     numero: 13,
@@ -410,6 +414,7 @@ export const HERRAMIENTAS = [
   {
     id: 'numeros-pagina',
     endpoint: 'numeros-pagina',
+    lote: { verbo: 'Numerar' }, // admite varios archivos: «Numerar 3 PDF»
     titulo: 'Añadir números de página',
     descripcion: 'Escribe el número de página en cada hoja.',
     numero: 14,

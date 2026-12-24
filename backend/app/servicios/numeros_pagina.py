@@ -34,6 +34,7 @@ def agregar_numeros_pagina(
     tamano_fuente: float = 11.0,
     color: str = "#000000",
     inicio: int = 1,
+    total: int | None = None,
     cifras: int = 1,
     prefijo: str = "",
     sufijo: str = "",
@@ -41,10 +42,11 @@ def agregar_numeros_pagina(
 ) -> bytes:
     validar_letras(prefijo + formato + sufijo, "Helvetica")
     lector = abrir_lector(datos, ajustes, contrasena=contrasena)
-    total = len(lector.pages)
+    # Si el documento es parte de otro mayor, el total lo dice quien lo pide.
+    total = inicio + len(lector.pages) - 1 if total is None else total
 
     def dibujar(indice: int, ancho: float, alto: float) -> bytes:
-        texto = prefijo + _formatear(formato, inicio + indice, inicio + total - 1, cifras) + sufijo
+        texto = prefijo + _formatear(formato, inicio + indice, total, cifras) + sufijo
         buffer = io.BytesIO()
         lienzo = canvas.Canvas(buffer, pagesize=(ancho, alto))
         lienzo.setFont("Helvetica", tamano_fuente)

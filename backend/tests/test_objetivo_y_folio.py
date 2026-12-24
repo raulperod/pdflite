@@ -135,3 +135,17 @@ class TestFolio:
         assert "A 0002 B" in self.textos(r.content)[1]
         for mal in (dict(cifras="0"), dict(cifras="40"), dict(prefijo="x" * 41), dict(sufijo="x" * 41)):
             assert pedir(**mal).status_code == 422
+
+
+class TestTotalDeVariosArchivos:
+    def test_el_total_cuenta_todos(self, cliente, crear_pdf):
+        def pedir(**datos):
+            return cliente.post(
+                "/api/pdf/numeros-pagina",
+                files={"archivo": ("b.pdf", crear_pdf(2), "application/pdf")},
+                data={"formato": "Hoja {n} de {total}", "inicio": "13", **datos},
+            )
+
+        textos = [p.get_text() for p in fitz.open(stream=pedir(total="40").content, filetype="pdf")]
+        assert "Hoja 13 de 40" in textos[0] and "Hoja 14 de 40" in textos[1]
+        assert "Hoja 13 de 14" in fitz.open(stream=pedir().content, filetype="pdf")[0].get_text()
