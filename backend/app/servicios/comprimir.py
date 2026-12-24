@@ -8,6 +8,7 @@ imágenes para ganar mas espacio a costa de calidad.
 
 import math
 import time
+from typing import Callable
 
 import fitz
 
@@ -37,7 +38,10 @@ def comprimir_pdf(
     ajustes: Ajustes,
     contrasena: str | None = None,
     objetivo_mb: float | None = None,
+    al_mejorar: Callable[[bytes], None] | None = None,
 ) -> bytes:
+    """`al_mejorar` recibe cada intento que aun no llega al tamano pedido pero
+    es el mejor hasta ahora: el siguiente podria no terminar a tiempo."""
     if nivel != NivelCompresion.OBJETIVO:
         return _probar(datos, _PERFILES[nivel], ajustes, contrasena)
 
@@ -49,13 +53,16 @@ def comprimir_pdf(
     for perfil in _HASTA_OBJETIVO:
         antes = time.monotonic()
         intento = _probar(datos, perfil, ajustes, contrasena)
-        if not mejor or len(intento) < len(mejor):
+        mejora = not mejor or len(intento) < len(mejor)
+        if mejora:
             mejor = intento
         ahora = time.monotonic()
         # Sin tiempo para otra: mas vale entregar lo conseguido que nada.
         sin_tiempo = ahora - inicio + 1.5 * (ahora - antes) > ajustes.segundos_por_trabajo * _PLAZO_PRUEBAS
         if len(mejor) <= maximo or sin_tiempo:
             break
+        if mejora and al_mejorar:
+            al_mejorar(mejor)
     return mejor
 
 

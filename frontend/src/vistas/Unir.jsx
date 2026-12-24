@@ -12,6 +12,7 @@ import ResultadoDescarga from '../componentes/ResultadoDescarga.jsx'
 import { aplanarRotaciones, describirGiro, normalizarAngulo } from '../logica/rotaciones.js'
 import { crearCola } from '../logica/cola.js'
 import { enviarJSON, enviarYDescargar } from '../api'
+import { useTrabajos } from '../trabajos.jsx'
 
 let contador = 0
 
@@ -42,7 +43,15 @@ export default function Unir() {
 
   // Archivos que siguen en la lista: los quitados no se revisan ni se reintentan.
   const vigentes = useRef(new Set())
-  useEffect(() => () => vigentes.current.clear(), [])
+  const montada = useRef(true)
+  useEffect(() => {
+    montada.current = true
+    return () => { montada.current = false }
+  }, [])
+
+  // Llega un PDF con «Seguir en Unir»: la zona que lo recoge esta en el paso 1.
+  const { entregas } = useTrabajos()
+  useEffect(() => setPaso('archivos'), [entregas])
 
   const actualizar = (clave, cambios) =>
     setItems((prev) => prev.map((it) => (it.clave === clave ? { ...it, ...cambios } : it)))
@@ -50,7 +59,7 @@ export default function Unir() {
   async function pedirInfo(clave, fd) {
     for (let intento = 0; ; intento++) {
       try {
-        return await enCola(() => (vigentes.current.has(clave) ? enviarJSON('info', fd) : null))
+        return await enCola(() => (montada.current && vigentes.current.has(clave) ? enviarJSON('info', fd) : null))
       } catch (err) {
         if (!err.ocupado) throw err
         if (intento === PAUSAS_MS.length) {

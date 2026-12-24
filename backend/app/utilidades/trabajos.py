@@ -30,7 +30,19 @@ def _contexto():
     return contexto
 
 
+_tuberia = None  # solo en el proceso de un trabajo
+
+
+def dejar_avance(valor: Any) -> None:
+    """Desde un trabajo: un resultado que ya vale. Si el plazo se agota o el
+    proceso muere antes de terminar, se entrega el ultimo. Fuera, no hace nada."""
+    if _tuberia is not None:
+        _tuberia.send(("avance", valor))
+
+
 def _en_el_hijo(salida, funcion, args, kwargs) -> None:
+    global _tuberia
+    _tuberia = salida
     try:
         salida.send(("ok", funcion(*args, **kwargs)))
     except ErrorPDF as exc:
@@ -53,6 +65,7 @@ class _Trabajo:
         self._cerrojo = threading.Lock()
         self._cancelado = False
         self._en_marcha = False
+        self.avances: list[Any] = []  # el ultimo de dejar_avance, si hay
 
     def correr(self) -> tuple[str, Any]:
         try:
@@ -64,13 +77,17 @@ class _Trabajo:
             self._salida.close()
             # Se vigila tambien el proceso: en Windows, si muere mientras arranca, queda
             # abierta una copia de la tuberia y recv() no terminaria nunca.
-            multiprocessing.connection.wait([self._entrada, self._proceso.sentinel])
-            try:
-                if not self._entrada.poll():
+            while True:
+                multiprocessing.connection.wait([self._entrada, self._proceso.sentinel])
+                try:
+                    if not self._entrada.poll():
+                        return ("muerto", None)
+                    estado, valor = self._entrada.recv()
+                except (EOFError, OSError):
                     return ("muerto", None)
-                return self._entrada.recv()
-            except (EOFError, OSError):
-                return ("muerto", None)
+                if estado != "avance":
+                    return (estado, valor)
+                self.avances[:] = [valor]
         finally:
             self._salida.close()
             self._entrada.close()
@@ -107,15 +124,18 @@ class Ejecutor:
             raise ServicioOcupado(_OCUPADO)
         self._dentro += 1
         con_turno = False
+        trabajo = _Trabajo(funcion, args, kwargs)
         try:
             async with asyncio.timeout(self._segundos):
                 await self._turnos.acquire()
                 con_turno = True
-                estado, valor = await self._en_proceso(funcion, args, kwargs)
+                estado, valor = await self._en_proceso(trabajo)
         except TimeoutError as exc:
             if not con_turno:
                 # No llego a empezar: el archivo no tiene la culpa.
                 raise ServicioOcupado(_OCUPADO) from exc
+            if trabajo.avances:
+                return trabajo.avances[0]
             raise TrabajoAgotado(
                 "El archivo tardó demasiado en procesarse. Prueba con uno más pequeño o con menos páginas."
             ) from exc
@@ -130,12 +150,13 @@ class Ejecutor:
             nombre, traza = valor
             print(f"Error inesperado en un trabajo ({nombre}):\n{traza}", file=sys.stderr, flush=True)
             raise RuntimeError(f"Error inesperado en un trabajo: {nombre}")
+        if trabajo.avances:
+            return trabajo.avances[0]
         raise TrabajoInterrumpido("No se pudo procesar este archivo. Prueba con otro o con menos páginas.")
 
-    async def _en_proceso(self, funcion, args, kwargs) -> tuple[str, Any]:
+    async def _en_proceso(self, trabajo: _Trabajo) -> tuple[str, Any]:
         """Con el turno ya tomado. El turno se devuelve cuando el proceso ha muerto."""
         try:
-            trabajo = _Trabajo(funcion, args, kwargs)
             hilo = asyncio.ensure_future(asyncio.to_thread(trabajo.correr))
         except BaseException:
             self._turnos.release()

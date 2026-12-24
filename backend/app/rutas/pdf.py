@@ -44,7 +44,7 @@ from ..servicios import (
 from ..utilidades.archivos import cambiar_extension, sanitizar_nombre
 from ..utilidades.errores import ParametroInvalido
 from ..utilidades.respuestas import Salida, preparar_multiple, preparar_pdf, responder
-from ..utilidades.trabajos import ejecutar
+from ..utilidades.trabajos import dejar_avance, ejecutar
 from ..utilidades.validacion import (
     leer_imagen,
     leer_pdf,
@@ -109,6 +109,12 @@ async def _leer_un_pdf(archivo: UploadFile, ajustes: Ajustes) -> bytes:
 # Corren en el otro proceso: ahi se hace tambien el ZIP y se cuentan las paginas.
 def _hacer_pdf(nombre: str, funcion, /, *args, **kwargs) -> Salida:
     return preparar_pdf(funcion(*args, **kwargs), nombre)
+
+
+def _hacer_comprimido(nombre: str, /, *args) -> Salida:
+    return preparar_pdf(
+        comprimir.comprimir_pdf(*args, al_mejorar=lambda datos: dejar_avance(preparar_pdf(datos, nombre))), nombre
+    )
 
 
 def _hacer_multiple(nombre_zip: str, tipo_unico: str, funcion, /, *args, **kwargs) -> Salida:
@@ -265,7 +271,8 @@ async def endpoint_comprimir(
     ajustes: Ajustes = Depends(obtener_ajustes),
 ):
     datos = await _leer_un_pdf(archivo, ajustes)
-    return await _responder_pdf(f"{_nombre_base(archivo)}_comprimido.pdf", comprimir.comprimir_pdf, datos, nivel, ajustes, _norm(contrasena), objetivo_mb)
+    nombre = f"{_nombre_base(archivo)}_comprimido.pdf"
+    return responder(await ejecutar(_hacer_comprimido, nombre, datos, nivel, ajustes, _norm(contrasena), objetivo_mb))
 
 
 @router.post("/a-imagenes")

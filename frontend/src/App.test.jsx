@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, screen, act } from '@testing-library/react'
 
@@ -13,11 +14,11 @@ import App from './App.jsx'
 const pdf = new Blob(['%PDF'], { type: 'application/pdf' })
 
 // Comprime un archivo y deja su resultado en pantalla.
-async function conResultado(resultado) {
+async function conResultado(resultado, opciones) {
   enviarJSON.mockReset().mockResolvedValue({ numero_paginas: 3, cifrado: false, miniaturas: [] })
   enviarYDescargar.mockReset().mockResolvedValue({ blob: pdf, nombre: 'a_comprimido.pdf', tipo: 'application/pdf', ...resultado })
   window.location.hash = '#comprimir'
-  const { container } = render(<App />)
+  const { container } = render(<App />, opciones)
   fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [new File(['x'], 'a.pdf')] } })
   await screen.findByText(/3 páginas/)
   fireEvent.click(screen.getByRole('button', { name: 'Comprimir PDF' }))
@@ -55,6 +56,32 @@ describe('App · seguir con el resultado', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Seguir con a_comprimido.pdf' }))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Seguir en Comprimir' })) })
     expect(enviarJSON.mock.calls.at(-1)[1].get('archivo').name).toBe('a_comprimido.pdf')
+  })
+
+  const seguirEnUnir = async (boton) => {
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Seguir en Unir' })) })
+  }
+
+  it('en Unir se añade a lo que ya había en la lista', async () => {
+    await conResultado()
+    await seguirEnUnir('Seguir con este PDF')
+    expect(screen.getAllByRole('button', { name: /^Quitar a_/ })).toHaveLength(1)
+    await seguirEnUnir('Seguir con a_comprimido.pdf') // ya abierta
+    expect(await screen.findAllByRole('button', { name: /^Quitar a_/ })).toHaveLength(2)
+    // Apartada, y en el paso de girar páginas.
+    enviarJSON.mockImplementation((ep) => Promise.resolve({ numero_paginas: 1, miniaturas: ep === 'miniaturas' ? [{ pagina: 1, imagen: 'x' }] : [] }))
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Girar páginas antes de unir' })) })
+    expect(await screen.findByRole('button', { name: /Volver a los archivos/ })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: '3' })
+    await seguirEnUnir('Seguir con a_comprimido.pdf')
+    expect(await screen.findAllByRole('button', { name: /^Quitar a_/ })).toHaveLength(3)
+  })
+
+  it('en Unir termina de revisarlo también en desarrollo (StrictMode)', async () => {
+    await conResultado({}, { wrapper: StrictMode })
+    await seguirEnUnir('Seguir con este PDF')
+    expect(await screen.findByText('3 páginas')).toBeInTheDocument()
   })
 
   it('en Insertar solo ocupa el documento principal', async () => {

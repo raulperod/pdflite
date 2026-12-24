@@ -7,6 +7,7 @@ import Rotar from '../vistas/Rotar.jsx'
 import Insertar from '../vistas/Insertar.jsx'
 import Info from '../vistas/Info.jsx'
 import Cortar from '../vistas/Cortar.jsx'
+import { HerramientaContexto } from '../trabajos.jsx'
 
 // Vistas personalizadas (las demas usan el formulario generico).
 const VISTAS = { Unir, DesdeImagenes, Reordenar, Rotar, Insertar, Info, Cortar }
@@ -33,7 +34,9 @@ export default function VistaHerramienta({ herramienta, onCerrar, visible = true
           Cerrar
         </button>
       </header>
-      {Personalizada ? <Personalizada herramienta={herramienta} /> : <FormularioGenerico herramienta={herramienta} />}
+      <HerramientaContexto.Provider value={herramienta.id}>
+        {Personalizada ? <Personalizada herramienta={herramienta} /> : <FormularioGenerico herramienta={herramienta} />}
+      </HerramientaContexto.Provider>
     </section>
   )
 }

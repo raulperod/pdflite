@@ -41,7 +41,7 @@ function semitamano(texto, negrita, tamano, rotacion = 0) {
 }
 
 function textoNumero({ formato, inicio, prefijo, cifras, sufijo }, total) {
-  const n = Number(inicio) || 0
+  const n = inicio === '' ? 1 : Number(inicio) || 0 // vacio, el servidor empieza en 1
   if (formato === 'folio') {
     const signo = n < 0 ? '-' : ''
     return `${prefijo}${signo}${String(Math.abs(n)).padStart((Number(cifras) || 1) - signo.length, '0')}${sufijo}`

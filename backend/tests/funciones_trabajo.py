@@ -34,3 +34,12 @@ def falla_rara():
 
 def morir():
     os._exit(9)
+
+
+def avanzar_y(fin):
+    """Deja dos avances y luego se queda colgada, muere, falla o termina."""
+    from app.utilidades.trabajos import dejar_avance
+
+    dejar_avance("primero")
+    dejar_avance("segundo")
+    return {"dormir": lambda: dormir(60), "morir": morir, "falla": falla_pdf, "bien": lambda: "final"}[fin]()

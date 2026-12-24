@@ -7,8 +7,8 @@ import fitz
 import pytest
 from PIL import Image
 
-from app.modelos.esquemas import NivelCompresion, Posicion
-from app.servicios import comprimir, numeros_pagina
+from app.modelos.esquemas import NivelCompresion, Posicion, TipoMarca
+from app.servicios import comprimir, marca_agua, numeros_pagina
 from app.utilidades.errores import ParametroInvalido
 
 MB = 1024 * 1024
@@ -71,6 +71,13 @@ class TestObjetivo:
         r = comprimir_a(escaneo, 0.001, ajustes)
         assert len(hechas) == 1 and r[:5] == b"%PDF-"
 
+    def test_guarda_cada_mejora_por_si_se_acaba_el_plazo(self, escaneo, ajustes):
+        """La primera prueba no toca las fotos: no dice lo que tardara la segunda."""
+        avances = []
+        r = comprimir_a(escaneo, 0.001, ajustes, al_mejorar=avances.append)
+        tamanos = [len(a) for a in avances] + [len(r)]
+        assert len(avances) >= 3 and tamanos == sorted(tamanos, reverse=True)
+
     @pytest.mark.parametrize("mb", [None, 0, -3, float("nan"), float("inf")])
     def test_tamano_que_no_vale(self, escaneo, ajustes, mb):
         with pytest.raises(ParametroInvalido):
@@ -102,6 +109,21 @@ class TestFolio:
     def test_el_prefijo_se_escribe_tal_cual(self, crear_pdf, ajustes):
         r = numeros_pagina.agregar_numeros_pagina(crear_pdf(1), ajustes, Posicion.CENTRO, prefijo="{total}-", cifras=2)
         assert "{total}-01" in self.textos(r)[0]
+
+    @pytest.mark.parametrize("letra", ["\u2116", "\u0141", "\u5408", "\t"])
+    def test_letra_que_la_fuente_no_tiene(self, crear_pdf, ajustes, letra):
+        """Saldria un cuadro negro en su lugar."""
+        for datos in (dict(prefijo=letra), dict(sufijo=letra), dict(formato=letra + "{n}")):
+            with pytest.raises(ParametroInvalido, match=letra):
+                numeros_pagina.agregar_numeros_pagina(crear_pdf(1), ajustes, Posicion.CENTRO, **datos)
+        with pytest.raises(ParametroInvalido, match=letra):
+            marca_agua.agregar_marca_agua(
+                crear_pdf(1), ajustes, TipoMarca.TEXTO, Posicion.CENTRO, 1, texto=f"A{letra}"
+            )
+
+    def test_letras_que_si_tiene(self, crear_pdf, ajustes):
+        r = numeros_pagina.agregar_numeros_pagina(crear_pdf(1), ajustes, Posicion.CENTRO, prefijo="N\u00ba \u00d1 \u20ac \u2013 ")
+        assert "N\u00ba \u00d1 \u20ac \u2013 1" in self.textos(r)[0]
 
     def test_por_http(self, cliente, crear_pdf):
         def pedir(**datos):

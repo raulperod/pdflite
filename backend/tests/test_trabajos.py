@@ -14,7 +14,7 @@ from app.utilidades.errores import (
     TrabajoInterrumpido,
 )
 from app.utilidades.trabajos import Ejecutor
-from tests.funciones_trabajo import dormir, falla_pdf, falla_rara, marcar, morir, sumar
+from tests.funciones_trabajo import avanzar_y, dormir, falla_pdf, falla_rara, marcar, morir, sumar
 
 
 def _sin_hijos(segundos=5):
@@ -146,3 +146,18 @@ def test_cancelar_mientras_arranca_no_cuelga(espera):
         asyncio.run(caso())
     finally:
         faulthandler.cancel_dump_traceback_later()
+
+
+@pytest.mark.parametrize("fin, esperado", [("dormir", "segundo"), ("morir", "segundo"), ("bien", "final")])
+def test_un_avance_vale_si_no_llega_a_terminar(fin, esperado):
+    async def caso():
+        ejecutor = Ejecutor(1, 1, 4)
+        assert await ejecutor.ejecutar(avanzar_y, fin) == esperado
+        assert await asyncio.to_thread(_sin_hijos)
+
+    asyncio.run(caso())
+
+
+def test_un_avance_no_tapa_un_error():
+    with pytest.raises(ContrasenaIncorrecta):
+        asyncio.run(Ejecutor(1, 1, 30).ejecutar(avanzar_y, "falla"))

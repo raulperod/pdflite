@@ -14,7 +14,7 @@ from reportlab.pdfgen import canvas
 from ..config import Ajustes
 from ..modelos.esquemas import Posicion
 from ..utilidades.pdf_comun import abrir_lector, copiar_documento, escribir_a_bytes, estampar
-from .marca_agua import _color, centro_dentro, semitamano_texto
+from .marca_agua import _color, centro_dentro, semitamano_texto, validar_letras
 
 _MARGEN_NUMEROS = 22.0
 
@@ -39,6 +39,7 @@ def agregar_numeros_pagina(
     sufijo: str = "",
     contrasena: str | None = None,
 ) -> bytes:
+    validar_letras(prefijo + formato + sufijo, "Helvetica")
     lector = abrir_lector(datos, ajustes, contrasena=contrasena)
     total = len(lector.pages)
 

@@ -10,6 +10,13 @@ export function tamanoLegible(bytes) {
   return `${numero.format(bytes / (1024 * 1024))} MB`
 }
 
+// Para comparar con un tope: "5,03 MB", donde tamanoLegible diria "5 MB".
+export function tamanoPreciso(bytes) {
+  if (bytes < 1024 * 1024) return tamanoLegible(bytes)
+  // Hacia arriba: nunca parece menos de lo que es.
+  return `${(Math.ceil((bytes / (1024 * 1024)) * 100) / 100).toLocaleString('es-ES')} MB`
+}
+
 // Fecha ISO -> "3 nov 2026, 14:16". Si no se puede leer, se devuelve tal cual.
 export function fechaLegible(iso) {
   if (!iso) return iso

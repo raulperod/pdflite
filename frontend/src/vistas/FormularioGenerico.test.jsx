@@ -87,6 +87,11 @@ describe('FormularioGenerico', () => {
       await comprimir(6.2 * 1024 * 1024)
       expect(screen.getByText(/No se pudo bajar de 5 MB.*6,2 MB/)).toBeInTheDocument()
     })
+
+    it('si se pasa por muy poco, no dice dos veces lo mismo', async () => {
+      await comprimir(5.03 * 1024 * 1024)
+      expect(screen.getByText(/No se pudo bajar de 5 MB: quedó en 5,03 MB/)).toBeInTheDocument()
+    })
   })
 
   it('folio: se compone con sus partes y la vista previa lo muestra', async () => {
@@ -101,6 +106,9 @@ describe('FormularioGenerico', () => {
     fireEvent.change(screen.getByLabelText('Cómo se escribe'), { target: { value: 'folio' } })
     fireEvent.change(screen.getByLabelText('Texto delante'), { target: { value: 'EXP-' } })
     fireEvent.change(screen.getByLabelText('Texto detrás'), { target: { value: '/26' } })
+    // Vacío, el servidor empieza en 1.
+    fireEvent.change(screen.getByLabelText('Empezar a contar en'), { target: { value: '' } })
+    expect(screen.getByText(/«EXP-000001\/26»/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Empezar a contar en'), { target: { value: '123' } })
     expect(screen.getByText(/«EXP-000123\/26»/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Añadir números de página' }))

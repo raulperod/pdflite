@@ -54,10 +54,12 @@ export default function App() {
   // zona de subida recoge el archivo que espera.
   const pendienteRef = useRef(null)
   const [vueltas, setVueltas] = useState({})
-  const tomarPendiente = useCallback(() => {
-    const archivo = pendienteRef.current
+  const [entregas, setEntregas] = useState(0)
+  const tomarPendiente = useCallback((id) => {
+    const pendiente = pendienteRef.current
+    if (pendiente?.id !== id) return null
     pendienteRef.current = null
-    return archivo
+    return pendiente.archivo
   }, [])
   const bufferRef = useRef({ digitos: '', temporizador: null })
 
@@ -96,8 +98,10 @@ export default function App() {
   }
 
   function seguirCon(id, resultado) {
-    pendienteRef.current = new File([resultado.blob], resultado.nombre, { type: 'application/pdf' })
-    setVueltas((v) => ({ ...v, [id]: (v[id] ?? 0) + 1 }))
+    pendienteRef.current = { id, archivo: new File([resultado.blob], resultado.nombre, { type: 'application/pdf' }) }
+    // Unir admite varios: si ya tiene archivos, este se añade a su lista.
+    if (id === 'unir' && (activaId === id || apartadaId === id)) setEntregas((n) => n + 1)
+    else setVueltas((v) => ({ ...v, [id]: (v[id] ?? 0) + 1 }))
     tomar(id)
     // Desde «Tus resultados» (al final en el movil) se sube al trabajo.
     document.getElementById('banco')?.scrollIntoView?.({ block: 'start' })
@@ -185,7 +189,7 @@ export default function App() {
   const montadas = [activa, apartada].filter(Boolean)
 
   return (
-    <TrabajosProvider herramientaActual={activa} seguirCon={seguirCon} tomarPendiente={tomarPendiente}>
+    <TrabajosProvider herramientaActual={activa} seguirCon={seguirCon} tomarPendiente={tomarPendiente} entregas={entregas}>
       <div className={`app ${activa ? 'app--trabajando' : ''}`}>
         <a className="saltar" href="#banco">Saltar al área de trabajo</a>
         <header className="placa">

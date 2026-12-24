@@ -9,7 +9,7 @@ import math
 
 from reportlab.lib.colors import Color, HexColor
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfbase.pdfmetrics import getFont, stringWidth, unicode2T1
 from reportlab.pdfgen import canvas
 
 from ..config import Ajustes
@@ -63,6 +63,15 @@ def centro_dentro(
     una marca en una esquina queda entera en la esquina, no cortada por el borde."""
     cx, cy = _centro_ancla(posicion, ancho, alto, margen)
     return _dentro(cx, medio_x, ancho, margen), _dentro(cy, medio_y, alto, margen)
+
+
+def validar_letras(texto: str, fuente: str) -> None:
+    """Las letras que la fuente no tiene saldrian como un cuadro negro."""
+    letra = getFont(fuente)
+    for c in texto:
+        usada, codigo = unicode2T1(c, [letra, *letra.substitutionFonts])[0]
+        if usada is letra._notdefFont and codigo == letra._notdefChar and c != "\u25a0":
+            raise ParametroInvalido(f"No se puede escribir «{c}» en el PDF. Quítalo o cámbialo por otro.")
 
 
 def semitamano_texto(texto: str, fuente: str, tamano: float, rotacion: float = 0.0) -> tuple[float, float]:
@@ -173,6 +182,8 @@ def agregar_marca_agua(
 
     if tipo == TipoMarca.TEXTO and not (texto and texto.strip()):
         raise ParametroInvalido("Indica el texto de la marca de agua.")
+    if tipo == TipoMarca.TEXTO:
+        validar_letras(texto, "Helvetica-Bold")
     if tipo == TipoMarca.IMAGEN and not imagen_datos:
         raise ParametroInvalido("Adjunta la imagen para la marca de agua.")
 
