@@ -138,6 +138,16 @@ describe('Unir — cada archivo se revisa al añadirlo', () => {
     expect(JSON.parse(enviarYDescargar.mock.calls[0][1].get('contrasenas'))).toEqual(['', 'secreta'])
   })
 
+  it('avisa en la fila del PDF que tiene restricciones, sin pedir nada', async () => {
+    servidor({ info: (nombre) => ({ numero_paginas: 1, cifrado: nombre === 'b.pdf', pide_contrasena: false, restringido: nombre === 'b.pdf' }) })
+    const { container } = render(<Unir />)
+    await anadir(container, ['a.pdf', 'b.pdf'])
+    const filas = container.querySelectorAll('.ficha-archivo')
+    expect(filas[0]).not.toHaveTextContent(/restricciones/)
+    expect(filas[1]).toHaveTextContent(/restricciones/)
+    expect(screen.getByRole('button', { name: 'Unir 2 PDFs' })).toBeEnabled()
+  })
+
   it('un archivo dañado se marca en su fila y bloquea la unión hasta quitarlo', async () => {
     servidor({ info: (nombre) => (nombre === 'roto.pdf' ? new Error('El PDF está dañado o no se puede leer.') : { numero_paginas: 1, cifrado: false }) })
     const { container } = render(<Unir />)

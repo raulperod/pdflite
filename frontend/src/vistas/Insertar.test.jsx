@@ -42,9 +42,17 @@ describe('Insertar', () => {
 
   it('solo pide contraseña al documento que está protegido', async () => {
     const { container } = render(<Insertar />)
-    await elegirAmbos(container, { numero_paginas: 5, cifrado: false }, { numero_paginas: null, cifrado: true })
+    await elegirAmbos(container, { numero_paginas: 5, cifrado: false }, { numero_paginas: null, cifrado: true, pide_contrasena: true })
     expect(await screen.findAllByLabelText('Contraseña de este PDF')).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Insertar al final' })).toBeDisabled()
+  })
+
+  it('un documento con restricciones no pide contraseña y avisa solo en el suyo', async () => {
+    const { container } = render(<Insertar />)
+    await elegirAmbos(container, { numero_paginas: 5, cifrado: false }, { numero_paginas: 2, cifrado: true, pide_contrasena: false, restringido: true })
+    expect(await screen.findAllByText(/restricciones de su autor.*resultado no las llevará/i)).toHaveLength(1)
+    expect(screen.queryByLabelText('Contraseña de este PDF')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Insertar al final' })).toBeEnabled()
   })
 
   it('con un documento principal de una página no ofrece "Antes de una página"', async () => {

@@ -34,6 +34,7 @@ export default function Cortar({ herramienta }) {
   const [resultado, setResultado] = useState(null)
 
   const [pideClave, setPideClave] = useState(false)
+  const [restringido, setRestringido] = useState(false)
   const [modo, setModo] = useState('rangos')
   const [cadaN, setCadaN] = useState(2)
   const [texto, setTexto] = useState('') // rangos (dividir) o paginas (extraer/eliminar)
@@ -51,6 +52,7 @@ export default function Cortar({ herramienta }) {
     try {
       const datos = await enviarJSON('miniaturas', fd)
       setPaginas(datos.miniaturas.map((m) => ({ pagina: m.pagina, imagen: m.imagen })))
+      setRestringido(Boolean(datos.restringido))
       setTexto(esDividir ? '' : '')
       setEstado('listo')
     } catch (err) {
@@ -197,7 +199,7 @@ export default function Cortar({ herramienta }) {
 
   return (
     <div className="formulario">
-      <ArchivoElegido archivo={file} paginas={total} onCambiar={resultado || error ? null : reiniciar} />
+      <ArchivoElegido archivo={file} paginas={total} restringido={restringido} onCambiar={resultado || error ? null : reiniciar} />
 
       {esDividir && (
         <Segmentos etiqueta="Cómo dividir" nombre="modo-division" opciones={MODOS} valor={modo} onCambio={setModo} />

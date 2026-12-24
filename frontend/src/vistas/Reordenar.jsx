@@ -14,6 +14,7 @@ export default function Reordenar() {
   const [file, setFile] = useState(null)
   const [contrasena, setContrasena] = useState('')
   const [pideClave, setPideClave] = useState(false)
+  const [restringido, setRestringido] = useState(false)
   const [paginas, setPaginas] = useState([]) // {clave, pagina, imagen}
   const [estado, setEstado] = useState('inicio') // inicio | cargando | listo | procesando
   const [error, setError] = useState(null)
@@ -52,6 +53,7 @@ export default function Reordenar() {
     try {
       const datos = await enviarJSON('miniaturas', fd)
       setPaginas(datos.miniaturas.map((m) => ({ clave: m.pagina, pagina: m.pagina, imagen: m.imagen })))
+      setRestringido(Boolean(datos.restringido))
       setEstado('listo')
     } catch (err) {
       if (err.pideContrasena) setPideClave(true)
@@ -82,7 +84,7 @@ export default function Reordenar() {
   return (
     <div className="formulario">
       {file ? (
-        <ArchivoElegido archivo={file} paginas={paginas.length || null} onCambiar={resultado || error ? null : reiniciar} />
+        <ArchivoElegido archivo={file} paginas={paginas.length || null} restringido={paginas.length > 0 && restringido} onCambiar={resultado || error ? null : reiniciar} />
       ) : (
         <SubirArchivos acepta="pdf" onSeleccion={seleccionar} enfocar={enfocarSubida} />
       )}

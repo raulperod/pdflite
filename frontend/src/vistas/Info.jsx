@@ -81,7 +81,7 @@ export default function Info() {
           <Fila etiqueta="Nombre" valor={info.nombre} />
           <Fila etiqueta="Páginas" valor={info.numero_paginas} />
           <Fila etiqueta="Tamaño" valor={tamanoLegible(info.tamano_bytes)} />
-          <Fila etiqueta="Contraseña" valor={info.cifrado ? 'Sí, está protegido' : 'No tiene'} />
+          <Fila etiqueta="Contraseña" valor={info.restringido ? 'No la pide, pero su autor limitó usos como imprimir o editar' : info.cifrado ? 'Sí, está protegido' : 'No tiene'} />
           <Fila etiqueta="Título" valor={info.titulo} />
           <Fila etiqueta="Autor" valor={info.autor} />
           <Fila etiqueta="Asunto" valor={info.asunto} />

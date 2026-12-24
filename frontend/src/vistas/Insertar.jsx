@@ -16,14 +16,14 @@ const DONDE = [
   { valor: 'final', etiqueta: 'Al final' },
   { valor: 'pagina', etiqueta: 'Antes de una página' },
 ]
-const VACIO = { file: null, paginas: null, cifrado: false, revisando: false, clave: '' }
+const VACIO = { file: null, paginas: null, cifrado: false, restringido: false, revisando: false, clave: '' }
 
 function Hueco({ titulo, ayuda, doc, onElegir, onQuitar, bloqueado, idClave, onClave, enfocar = false }) {
   return (
     <div className="hueco-doc">
       <p className="subtitulo-bloque">{titulo}</p>
       {doc.file ? (
-        <ArchivoElegido archivo={doc.file} paginas={doc.paginas} onCambiar={bloqueado ? null : onQuitar} />
+        <ArchivoElegido archivo={doc.file} paginas={doc.paginas} restringido={doc.restringido} onCambiar={bloqueado ? null : onQuitar} />
       ) : (
         <SubirArchivos acepta="pdf" onSeleccion={(a) => onElegir(a[0])} texto={ayuda} enfocar={enfocar} />
       )}
@@ -59,7 +59,7 @@ export default function Insertar() {
     fd.append('archivo', archivo)
     try {
       const info = await enviarJSON('info', fd)
-      setDoc((d) => (d.file === archivo ? { ...d, revisando: false, paginas: info.numero_paginas, cifrado: info.cifrado } : d))
+      setDoc((d) => (d.file === archivo ? { ...d, revisando: false, paginas: info.numero_paginas, cifrado: info.pide_contrasena, restringido: info.restringido } : d))
     } catch (err) {
       setDoc(VACIO)
       setError(err.message)

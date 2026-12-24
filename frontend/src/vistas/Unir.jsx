@@ -71,7 +71,7 @@ export default function Unir() {
       if (info.cifrado && !info.numero_paginas) {
         actualizar(clave, { estado: 'protegido', aviso: contrasena ? 'Esa contraseña no abre este PDF.' : null })
       } else {
-        actualizar(clave, { estado: 'ok', paginas: info.numero_paginas, aviso: null })
+        actualizar(clave, { estado: 'ok', paginas: info.numero_paginas, restringido: info.restringido, aviso: null })
       }
     } catch (err) {
       actualizar(clave, { estado: 'danado', aviso: err.message, ocupado: Boolean(err.ocupado) })
@@ -233,6 +233,7 @@ export default function Unir() {
                     <span className="ficha-archivo__estado">
                       {it.estado === 'revisando' && 'Revisando…'}
                       {it.estado === 'ok' && (it.paginas ? `${it.paginas} página${it.paginas === 1 ? '' : 's'}` : 'Listo')}
+                      {it.estado === 'ok' && it.restringido && ' · tiene restricciones de su autor; el resultado no las llevará'}
                       {it.estado === 'protegido' && <><Icono nombre="proteger" /> Protegido con contraseña</>}
                       {it.estado === 'danado' && <><Icono nombre="ui-alerta" /> {it.aviso || 'No se puede leer.'}{!it.ocupado && ' Quítalo de la lista.'}</>}
                     </span>

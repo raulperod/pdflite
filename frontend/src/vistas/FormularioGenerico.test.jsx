@@ -55,10 +55,59 @@ describe('FormularioGenerico', () => {
   })
 
   it('un PDF protegido pide su contraseña al elegirlo', async () => {
-    enviarJSON.mockResolvedValue({ numero_paginas: null, cifrado: true })
+    enviarJSON.mockResolvedValue({ numero_paginas: null, cifrado: true, pide_contrasena: true })
     const { container } = render(<FormularioGenerico herramienta={buscarHerramienta('comprimir')} />)
     elegir(container)
     expect(await screen.findByLabelText('Contraseña de este PDF')).toBeInTheDocument()
+  })
+
+  it('un PDF que solo tiene restricciones no pide contraseña y avisa', async () => {
+    enviarJSON.mockResolvedValue({ numero_paginas: 3, cifrado: true, pide_contrasena: false, restringido: true })
+    const { container } = render(<FormularioGenerico herramienta={buscarHerramienta('comprimir')} />)
+    elegir(container)
+    expect(await screen.findByText(/restricciones de su autor.*resultado no las llevará/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Contraseña de este PDF')).not.toBeInTheDocument()
+    // Con otro archivo el aviso no se queda.
+    enviarJSON.mockResolvedValue({ numero_paginas: 1, cifrado: false })
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar archivo' }))
+    elegir(container)
+    await screen.findByText(/1 página/)
+    expect(screen.queryByText(/restricciones/)).not.toBeInTheDocument()
+  })
+
+  it('quitar contraseña: si solo hay restricciones no hay nada que escribir', async () => {
+    enviarJSON.mockResolvedValue({ numero_paginas: 3, cifrado: true, pide_contrasena: false, restringido: true })
+    enviarYDescargar.mockResolvedValue(ok)
+    const { container } = render(<FormularioGenerico herramienta={buscarHerramienta('desproteger')} />)
+    elegir(container)
+    await screen.findByText(/restricciones de su autor.*resultado no las llevará/i)
+    expect(screen.queryByLabelText(/Contraseña actual/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar contraseña' }))
+    await screen.findByRole('button', { name: 'Descargar' })
+    expect(enviarYDescargar.mock.calls[0][1].get('contrasena')).toBeNull()
+  })
+
+  it('quitar contraseña: si es incorrecta no aparece un segundo campo', async () => {
+    enviarJSON.mockResolvedValue({ numero_paginas: null, cifrado: true, pide_contrasena: true })
+    enviarYDescargar.mockRejectedValue(Object.assign(new Error('La contraseña del PDF es incorrecta.'), { pideContrasena: true }))
+    const { container } = render(<FormularioGenerico herramienta={buscarHerramienta('desproteger')} />)
+    elegir(container)
+    fireEvent.change(await screen.findByLabelText(/Contraseña actual/), { target: { value: 'mala' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Quitar contraseña' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar contraseña' }))
+    await screen.findByText('La contraseña del PDF es incorrecta.')
+    expect(screen.queryByLabelText('Contraseña de este PDF')).not.toBeInTheDocument()
+  })
+
+  it('marca de agua: el aviso de restricciones llega con la vista previa', async () => {
+    enviarJSON.mockResolvedValue({
+      numero_paginas: 2,
+      restringido: true,
+      miniaturas: [{ pagina: 1, ancho: 10, alto: 14, ancho_pt: 595, alto_pt: 842, imagen: 'data:image/png;base64,AA' }],
+    })
+    const { container } = render(<FormularioGenerico herramienta={buscarHerramienta('marca-agua')} />)
+    elegir(container)
+    expect(await screen.findByText(/restricciones de su autor.*resultado no las llevará/i)).toBeInTheDocument()
   })
 
   it('marca de agua: «BORRADOR» es un valor real, la posición se elige en la hoja y hay vista previa', async () => {
@@ -87,7 +136,7 @@ describe('FormularioGenerico', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar archivo' }))
     elegir(container, pdf('b.pdf'))
     await screen.findByText(/2 páginas/)
-    resolverA({ numero_paginas: 9, cifrado: true })
+    resolverA({ numero_paginas: 9, cifrado: true, pide_contrasena: true })
     await new Promise((r) => setTimeout(r, 0))
     expect(screen.getByText(/2 páginas/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Contraseña de este PDF')).not.toBeInTheDocument()

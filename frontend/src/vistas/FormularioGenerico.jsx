@@ -33,10 +33,14 @@ export default function FormularioGenerico({ herramienta }) {
   // Cada archivo elegido abre un turno: la revision de uno anterior ya no escribe nada.
   const turno = useRef(0)
 
-  const visibles = useMemo(() => camposVisibles(campos, valores), [campos, valores])
+  const quitaClave = herramienta.id === 'desproteger' // aqui la contrasena es el propio campo
+  const visibles = useMemo(
+    // Si el PDF se abre sin contrasena no hay ninguna que escribir para quitarla.
+    () => (quitaClave && revision.restringido ? [] : camposVisibles(campos, valores)),
+    [campos, valores, quitaClave, revision.restringido]
+  )
   const basicos = visibles.filter((c) => !c.avanzado)
   const avanzados = visibles.filter((c) => c.avanzado)
-  const quitaClave = herramienta.id === 'desproteger' // aqui la contrasena es el propio campo
 
   function cambiar(nombre, valor) {
     setValores((v) => ({ ...v, [nombre]: valor }))
@@ -55,7 +59,7 @@ export default function FormularioGenerico({ herramienta }) {
         try {
           const datos = await enviarJSON('miniaturas', fd)
           if (!vigente()) return
-          setRevision({ estado: 'ok', paginas: datos.numero_paginas, primera: datos.miniaturas[0] })
+          setRevision({ estado: 'ok', paginas: datos.numero_paginas, primera: datos.miniaturas[0], restringido: datos.restringido })
           return
         } catch (err) {
           if (!err.pideContrasena) throw err
@@ -65,8 +69,8 @@ export default function FormularioGenerico({ herramienta }) {
       fdInfo.append('archivo', archivo)
       const info = await enviarJSON('info', fdInfo)
       if (!vigente()) return
-      setRevision({ estado: 'ok', paginas: info.numero_paginas })
-      if (info.cifrado && !quitaClave) setPideClave(true)
+      setRevision({ estado: 'ok', paginas: info.numero_paginas, restringido: info.restringido })
+      if (info.pide_contrasena && !quitaClave) setPideClave(true)
       if (!info.cifrado && quitaClave) {
         setError('Este PDF no tiene contraseña: ya se puede abrir sin ella. Elige otro archivo si te equivocaste.')
       }
@@ -129,7 +133,7 @@ export default function FormularioGenerico({ herramienta }) {
       const res = await enviarYDescargar(herramienta.endpoint, fd, 'resultado.pdf')
       setResultado(res)
     } catch (err) {
-      if (err.pideContrasena) setPideClave(true)
+      if (err.pideContrasena && !quitaClave) setPideClave(true)
       setError(err.message)
     } finally {
       setCargando(false)
@@ -162,6 +166,7 @@ export default function FormularioGenerico({ herramienta }) {
         <ArchivoElegido
           archivo={archivos[0]}
           paginas={revision.paginas}
+          restringido={revision.restringido}
           onCambiar={resultado || error ? null : otroArchivo}
         />
       ) : (

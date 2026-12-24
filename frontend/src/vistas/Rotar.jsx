@@ -16,6 +16,7 @@ export default function Rotar() {
   const [file, setFile] = useState(null)
   const [contrasena, setContrasena] = useState('')
   const [pideClave, setPideClave] = useState(false)
+  const [restringido, setRestringido] = useState(false)
   const [paginas, setPaginas] = useState([]) // {pagina, imagen}
   const [rotaciones, setRotaciones] = useState({}) // pagina -> 0|90|180|270
   const [anuncio, setAnuncio] = useState('') // ultimo giro, para lectores de pantalla
@@ -59,6 +60,7 @@ export default function Rotar() {
     try {
       const datos = await enviarJSON('miniaturas', fd)
       setPaginas(datos.miniaturas.map((m) => ({ pagina: m.pagina, imagen: m.imagen })))
+      setRestringido(Boolean(datos.restringido))
       setRotaciones({})
       setEstado('listo')
     } catch (err) {
@@ -131,7 +133,7 @@ export default function Rotar() {
   return (
     <div className="formulario">
       {file ? (
-        <ArchivoElegido archivo={file} paginas={paginas.length || null} onCambiar={resultado || error ? null : reiniciar} />
+        <ArchivoElegido archivo={file} paginas={paginas.length || null} restringido={paginas.length > 0 && restringido} onCambiar={resultado || error ? null : reiniciar} />
       ) : (
         <SubirArchivos acepta="pdf" onSeleccion={seleccionar} enfocar={enfocarSubida} />
       )}

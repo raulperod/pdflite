@@ -47,6 +47,13 @@ describe('Cortar', () => {
     await waitFor(() => expect(enviarYDescargar.mock.calls[0][1].get('paginas')).toBe('2-3'))
   })
 
+  it('avisa si el PDF tiene restricciones', async () => {
+    enviarJSON.mockResolvedValueOnce({ ...mini(2), restringido: true })
+    const { container } = render(<Cortar herramienta={buscarHerramienta('extraer-paginas')} />)
+    fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [pdf()] } })
+    expect(await screen.findByText(/restricciones de su autor.*resultado no las llevará/i)).toBeInTheDocument()
+  })
+
   it('eliminar: no deja borrar todas las paginas', async () => {
     await abrir('eliminar-paginas', 2)
     fireEvent.change(screen.getByLabelText('Páginas (opcional)'), { target: { value: '1-2' } })
