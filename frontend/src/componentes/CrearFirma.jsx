@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import Alerta from './Alerta'
-import Icono from './Icono'
-import Segmentos from './Segmentos'
+import { Alerta, Icono, Segmentos } from '../ui'
 import { TINTAS, firmaDeFoto, firmaDeTexto, firmaDeTrazos, pintarTrazos } from '../logica/firma'
 
 const MODOS = [

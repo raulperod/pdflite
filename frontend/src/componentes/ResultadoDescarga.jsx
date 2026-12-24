@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { descargarBlob } from '../api'
 import { useTrabajos } from '../trabajos'
-import Icono from './Icono'
+import { Icono } from '../ui'
 import BotonCompartir from './BotonCompartir'
 import SeguirCon from './SeguirCon'
 import { resumenResultado } from '../logica/formato'

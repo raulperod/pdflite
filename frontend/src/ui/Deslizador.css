@@ -1,0 +1,10 @@
+.control-range { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.control-range input { flex: 1; appearance: none; height: 44px; background: transparent; cursor: pointer; }
+.control-range input::-webkit-slider-runnable-track { height: 6px; background: var(--tinta); }
+.control-range input::-moz-range-track { height: 6px; background: var(--tinta); }
+.control-range input::-webkit-slider-thumb { appearance: none; width: 22px; height: 28px; margin-top: -11px; background: var(--trazo); border: 2px solid var(--tinta); }
+.control-range input::-moz-range-thumb { width: 18px; height: 24px; border-radius: 0; background: var(--trazo); border: 2px solid var(--tinta); }
+.control-range input:focus { outline: none; }
+.control-range input:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--tinta); outline-offset: 2px; }
+.control-range input:focus-visible::-moz-range-thumb { outline: 3px solid var(--tinta); outline-offset: 2px; }
+.control-range__valor { min-width: 48px; text-align: right; font: 700 18px var(--cond); }

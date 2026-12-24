@@ -1,6 +1,4 @@
-import Cargando from './Cargando'
-import Alerta from './Alerta'
-import CampoClave from './CampoClave'
+import { Alerta, Cargando, Clave } from '../ui'
 
 // Estado mientras se abre un PDF para ver sus paginas: cargando, contrasena
 // (solo si el PDF la necesita) o error con salida para elegir otro archivo.
@@ -10,7 +8,7 @@ export default function AperturaPdf({ cargando, pideClave, clave, onClave, error
     <>
       {pideClave && (
         <>
-          <CampoClave
+          <Clave
             id={idClave}
             etiqueta="Contraseña de este PDF"
             ayuda="Este PDF está protegido. Escribe su contraseña para ver sus páginas."

@@ -1,0 +1,45 @@
+:root {
+  --tablero: #26292c;
+  --tablero-agujero: #1a1c1e;
+  --trazo: #f2c230;          /* siluetas, contornos, acento */
+  --sobre-tablero: #f2efe4;  /* texto sobre el tablero */
+  --placa: #151515;
+  --placa-texto: #cfcabb;
+  --banco: #e7e8e3;
+  --banco-borde: #c9cbc3;
+  --hoja: #ffffff;
+  --tinta: #151515;
+  --tinta-2: #4a4d47;        /* texto secundario en el banco (7:1) */
+  --corte: #d2372c;
+  --corte-fondo: #fbe9e6;
+  --hecho: #2f6b45;
+  --hecho-fondo: #e4efe6;
+  --foco: #151515;
+
+  --placa-borde: #4a463a;
+  --placa-tenue: #a19c8e;    /* texto secundario en la placa (6:1) */
+  --placa-claro: #f4f1e6;
+  --led: #5bc27a;
+  --led-halo: rgba(91, 194, 122, .18);
+  --corte-texto: #8a1f16;
+  --apagado: #6f716a;        /* deshabilitado y placeholder (4.9:1 sobre blanco) */
+  --apagado-borde: #a7a99f;
+  --apagado-fondo: #f1f2ee;
+  --hoja-borde: #e4e5e0;
+  --resalte: #fffbe9;        /* zona de subida activa */
+  --barra: #9a9c95;          /* barra de desplazamiento */
+  --sombra-papel: 0 1px 1px rgba(0, 0, 0, .12), 0 8px 16px -10px rgba(0, 0, 0, .4);
+  --sombra-despegue: 0 7px 4px rgba(0, 0, 0, .55);
+  /* La misma sombra de papel, como filtro: sigue la forma real de la hoja contenida */
+  --sombra-papel-filtro: drop-shadow(0 1px 1px rgba(0, 0, 0, .12)) drop-shadow(0 6px 7px rgba(0, 0, 0, .3));
+
+  --velo: rgba(21, 21, 21, .74);      /* detrás de una ventana */
+  --tapado: rgba(21, 21, 21, .55);    /* zona marcada para tachar */
+  --negro: #000;                      /* lo que se escribe en la hoja */
+  --sombra-ayuda: 0 6px 14px -6px rgba(0, 0, 0, .5);
+
+  --cond: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --texto: 'Barlow', system-ui, sans-serif;
+  --curva: cubic-bezier(.2, .8, .2, 1);
+  color-scheme: light;
+}

@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import SubirArchivos from '../componentes/SubirArchivos'
 import ArchivoElegido from '../componentes/ArchivoElegido'
-import Cargando from '../componentes/Cargando'
-import Alerta from '../componentes/Alerta'
-import CampoClave from '../componentes/CampoClave'
+import { Alerta, Cargando, Clave } from '../ui'
 import { enviarJSON } from '../api'
 import { fechaLegible, tamanoLegible } from '../logica/formato'
 
@@ -56,7 +54,7 @@ export default function Info() {
 
       {info?.cifrado && !info.numero_paginas && (
         <>
-          <CampoClave
+          <Clave
             id="info-clave"
             etiqueta="Contraseña de este PDF"
             ayuda="Este PDF está protegido. Escribe su contraseña para ver todos sus datos."

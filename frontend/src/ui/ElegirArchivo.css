@@ -1,0 +1,6 @@
+/* Selector de imagen con el estilo de la app (el nativo dice "No s…rchivo") */
+.control-archivo { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; cursor: pointer; }
+.control-archivo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.control-archivo:has(input:focus-visible) .boton { outline: 3px solid var(--tinta); outline-offset: 2px; }
+.control-archivo:hover .boton { background: var(--tinta); color: var(--trazo); }
+.control-archivo__nombre { font-size: 16px; color: var(--tinta-2); overflow-wrap: anywhere; }

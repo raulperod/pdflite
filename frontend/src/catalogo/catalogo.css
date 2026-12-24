@@ -1,0 +1,14 @@
+.catalogo { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+.catalogo > h1 { margin: 0; font: 800 40px/1.05 var(--cond); text-transform: uppercase; }
+.catalogo > p { max-width: 65ch; color: var(--tinta-2); }
+.catalogo__pieza { padding: 24px 0; border-top: 1px solid var(--banco-borde); }
+.catalogo__pieza h2 { margin: 0; font: 800 24px var(--cond); letter-spacing: .02em; }
+.catalogo__pieza > p { margin: 4px 0 16px; max-width: 65ch; color: var(--tinta-2); }
+.catalogo__muestras { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.catalogo__muestras > * { min-width: 0; }
+.catalogo__columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+.catalogo__oscuro { padding: 16px; background: var(--tablero); }
+.catalogo__icono { display: grid; justify-items: center; gap: 4px; width: 116px; font-size: 13px; text-align: center; overflow-wrap: anywhere; }
+.catalogo__icono .icono { width: 28px; height: 28px; }
+.catalogo__color { width: 132px; font-size: 13px; }
+.catalogo__color i { display: block; height: 44px; border: 1px solid var(--banco-borde); }

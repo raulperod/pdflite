@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { HERRAMIENTAS, PANELES, coincideHerramienta } from '../herramientas'
-import Icono from './Icono'
+import { Icono } from '../ui'
 
 const GRANDES = new Set(['diario'])
 

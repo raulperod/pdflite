@@ -1,12 +1,22 @@
 import { useEffect, useRef } from 'react'
-import Icono from './Icono'
+import type { ReactNode } from 'react'
+import { BotonIcono } from './BotonIcono'
+import { Icono } from './Icono'
 
 // Aviso de error, exito o informacion. Un error nuevo recibe el foco: quien usa
 // teclado o lector de pantalla no se queda perdido cuando el boton que pulso desaparece.
-const ICONOS = { error: 'ui-alerta', exito: 'ui-hecho', info: 'info' }
+const ICONOS = { error: 'ui-alerta', exito: 'ui-hecho', info: 'info' } as const
 
-export default function Alerta({ tipo = 'info', children, onCerrar, accion = null, enfocar = tipo === 'error' }) {
-  const ref = useRef(null)
+interface Props {
+  tipo?: keyof typeof ICONOS
+  children?: ReactNode
+  onCerrar?: (() => void) | null
+  accion?: { texto: string; onClick: () => void } | null
+  enfocar?: boolean
+}
+
+export function Alerta({ tipo = 'info', children, onCerrar, accion = null, enfocar = tipo === 'error' }: Props) {
+  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (children && enfocar) ref.current?.focus()
   }, [children, enfocar])
@@ -24,9 +34,7 @@ export default function Alerta({ tipo = 'info', children, onCerrar, accion = nul
         )}
       </span>
       {onCerrar && (
-        <button type="button" className="alerta__cerrar" onClick={onCerrar} aria-label="Cerrar aviso">
-          <Icono nombre="ui-cerrar" />
-        </button>
+        <BotonIcono icono="ui-cerrar" etiqueta="Cerrar aviso" className="alerta__cerrar" onClick={onCerrar} />
       )}
     </div>
   )

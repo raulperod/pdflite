@@ -36,9 +36,9 @@ const RUTAS = {
   'ui-lupa': 'M20 5a15 15 0 1 0 8.9 27.1L39 42.2l3.2-3.2-10.1-10.1A15 15 0 0 0 20 5z M20 10a10 10 0 1 1 0 20 10 10 0 0 1 0-20z',
 }
 
-export default function Icono({ nombre, className = '', titulo }) {
-  const d = RUTAS[nombre]
-  if (!d) return null
+export type NombreIcono = keyof typeof RUTAS
+
+export function Icono({ nombre, className = '', titulo }: { nombre: NombreIcono; className?: string; titulo?: string }) {
   return (
     <svg
       className={`icono ${className}`}
@@ -48,9 +48,9 @@ export default function Icono({ nombre, className = '', titulo }) {
       focusable="false"
     >
       {titulo && <title>{titulo}</title>}
-      <path fillRule="evenodd" d={d} />
+      <path fillRule="evenodd" d={RUTAS[nombre]} />
     </svg>
   )
 }
 
-export const ICONOS_DISPONIBLES = Object.keys(RUTAS)
+export const ICONOS_DISPONIBLES = Object.keys(RUTAS) as NombreIcono[]

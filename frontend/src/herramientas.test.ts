@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { CATEGORIAS, HERRAMIENTAS, PANELES, buscarHerramienta, buscarPorNumero } from './herramientas'
 import type { Campo } from './tipos/herramientas'
-import { ICONOS_DISPONIBLES } from './componentes/Icono'
+import { ICONOS_DISPONIBLES } from './ui'
 
 describe('registro de herramientas', () => {
   it('hay 19 herramientas', () => {

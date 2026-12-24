@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react'
 import SubirArchivos from '../componentes/SubirArchivos'
 import ArchivoElegido from '../componentes/ArchivoElegido'
-import Cargando from '../componentes/Cargando'
-import Alerta from '../componentes/Alerta'
-import CampoClave from '../componentes/CampoClave'
-import Segmentos from '../componentes/Segmentos'
+import { Alerta, Cargando, Clave, Segmentos } from '../ui'
 import NotaOriginal from '../componentes/NotaOriginal'
 import ResultadoDescarga from '../componentes/ResultadoDescarga'
 import { enviarJSON, enviarYDescargar } from '../api'
@@ -29,7 +26,7 @@ function Hueco({ titulo, ayuda, doc, onElegir, onQuitar, bloqueado, idClave, onC
       )}
       {doc.revisando && <Cargando mensaje="Abriendo el documento…" />}
       {doc.cifrado && (
-        <CampoClave
+        <Clave
           id={idClave}
           etiqueta="Contraseña de este PDF"
           ayuda="Este PDF está protegido. Escribe su contraseña para continuar."

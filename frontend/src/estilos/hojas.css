@@ -1,0 +1,76 @@
+.grid-imagenes, .grid-paginas { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 18px; }
+.grid-imagenes .reordenable__item, .grid-paginas .reordenable__item { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: grab; }
+.grid-imagenes .ficha-imagen, .grid-paginas .ficha-pagina { flex: 1; }
+/* Hojas sueltas sobre el banco, como en Dividir y Extraer: sin ficha alrededor */
+.ficha-imagen, .ficha-pagina { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; background: none; }
+.visor { position: relative; flex: none; order: 0; width: 100%; max-width: 160px; aspect-ratio: 1; min-height: 0; display: flex; align-items: flex-end; justify-content: center; }
+/* La hoja (no gira) lleva la sombra; la imagen gira sobre su centro dentro de ella */
+.visor__hoja { position: relative; display: block; max-width: 100%; max-height: 100%; }
+.visor__papel { position: absolute; inset: 0; filter: var(--sombra-papel-filtro); }
+.visor__papel img { position: absolute; top: 50%; left: 50%; display: block; transform: translate(-50%, -50%) rotate(var(--giro, 0deg)); transition: transform .25s var(--curva); }
+.ficha-imagen__num, .ficha-pagina__num { order: 1; font: 600 15px var(--texto); color: var(--tinta-2); text-align: center; overflow-wrap: anywhere; }
+.ficha-imagen__quitar { position: absolute; top: -12px; right: -12px; z-index: 1; width: 26px; height: 26px; background: var(--tinta); color: var(--hoja); }
+.ficha-imagen__quitar .icono { width: 14px; height: 14px; }
+.ficha-imagen__quitar:hover { background: var(--corte); color: var(--hoja); }
+.ficha-pagina__orig { order: 2; margin-top: -6px; min-height: 1.3em; font-size: 15px; font-weight: 600; color: var(--tinta-2); }
+.ficha-pagina__rot { order: 3; display: flex; align-items: center; gap: 8px; font: 600 15px var(--texto); }
+.ficha-pagina__rot span { min-width: 64px; padding: 2px 4px; text-align: center; font-size: 14px; line-height: 1.1; }
+.ficha-pagina--rotada .ficha-pagina__num { color: var(--tinta); }
+.ficha-pagina--rotada .ficha-pagina__rot span { background: var(--tinta); color: var(--trazo); }
+.ficha-pagina__rot button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: var(--hoja); border: 1.5px solid var(--tinta); }
+.ficha-pagina__rot button:hover { background: var(--tinta); color: var(--trazo); }
+.ficha-pagina__rot .icono { width: 18px; height: 18px; }
+.barra-rotar { display: flex; flex-wrap: wrap; gap: 10px; }
+.barra-rotar .boton { min-height: 38px; font-size: 15px; }
+.hojas { list-style: none; margin: 0; padding: 26px 0 30px; display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 34px; }
+.hojas__item { display: flex; align-items: stretch; }
+.hoja { position: relative; width: 104px; padding: 0; background: var(--hoja); border: 0; box-shadow: var(--sombra-papel); }
+.hoja img { display: block; width: 100%; height: auto; }
+.hoja__num { position: absolute; bottom: -24px; left: 0; right: 0; text-align: center; font: 700 15px var(--cond); color: var(--tinta-2); }
+.hoja__parte { position: absolute; top: -24px; left: 0; white-space: nowrap; font: 800 14px var(--cond); letter-spacing: .08em; text-transform: uppercase; }
+.hoja--fuera { opacity: .35; }
+.hoja--boton { cursor: pointer; margin: 0 7px; }
+.hoja--boton:focus-visible { outline: 3px solid var(--tinta); outline-offset: 3px; }
+.hoja--marcada { box-shadow: 0 0 0 3px var(--tinta); }
+.hoja__marca { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 4px; background: var(--tinta); fill: var(--trazo); }
+.hojas--eliminar-paginas .hoja--marcada { box-shadow: 0 0 0 3px var(--corte); }
+.hojas--eliminar-paginas .hoja--marcada img { opacity: .35; }
+.hojas--eliminar-paginas .hoja__marca { background: var(--corte); fill: var(--hoja); }
+.hojas--eliminar-paginas .hoja--marcada::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top right, transparent calc(50% - 1.5px), var(--corte) calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px)); }
+.hueco { position: relative; width: 44px; padding: 0; background: none; border: 0; color: transparent; }
+.hueco .icono { position: absolute; top: -28px; left: 50%; width: 24px; height: 24px; transform: translateX(-50%); fill: var(--tinta-2); transition: fill .15s; }
+.hueco::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 2px dashed transparent; }
+.hueco:not(:disabled):hover .icono, .hueco:focus-visible .icono { fill: var(--tinta); }
+.hueco:disabled .icono { opacity: 0; }
+.hueco:not(:disabled):hover::before { border-color: var(--tinta-2); }
+.hueco:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2px; }
+.hueco--corte::before { border-color: var(--corte) !important; }
+.hueco--corte .icono { opacity: 1; fill: var(--corte); }
+.hueco:disabled { cursor: default; }
+/* Vista previa de la primera pagina */
+.con-vista-previa { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 28px; align-items: start; }
+.vista-previa { position: sticky; top: 16px; margin: 0; }
+.vista-previa__hoja { position: relative; overflow: hidden; container-type: inline-size; width: 100%; background: var(--hoja); box-shadow: var(--sombra-papel); }
+.vista-previa__pagina { display: block; width: 100%; height: 100%; }
+.vista-previa__texto { position: absolute; transform: translate(-50%, -50%); font-family: Helvetica, Arial, sans-serif; font-weight: 700; line-height: 1; white-space: nowrap; pointer-events: none; }
+.vista-previa__texto--numero { font-weight: 400; }
+.vista-previa__sitio { position: absolute; width: 26px; height: 26px; border: 2px solid var(--tinta); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.vista-previa__logo { position: absolute; height: auto; transform: translate(-50%, -50%); pointer-events: none; }
+.vista-previa figcaption { margin-top: 10px; text-align: center; font-size: 14px; color: var(--tinta-2); overflow-wrap: anywhere; }
+/* Ver una pagina en grande */
+.hojas__item { position: relative; }
+.visor__hoja .ampliar, .hoja .ampliar { position: absolute; z-index: 2; top: -10px; right: -10px; }
+.visor-grande { padding: 0; border: 0; background: transparent; max-width: 94vw; max-height: 94vh; }
+.visor-grande::backdrop { background: var(--velo); }
+.visor-grande__marco { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--banco); }
+.visor-grande img { display: block; width: auto; height: min(78vh, 760px); max-width: calc(94vw - 32px); object-fit: contain; background: var(--hoja); box-shadow: var(--sombra-papel); }
+.visor-grande__pie { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; font: 700 18px var(--cond); letter-spacing: .06em; text-transform: uppercase; }
+/* El giro en palabras va bajo los dos botones: la ficha no se ensancha */
+.ficha-pagina__rot { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+.ficha-pagina__rot span { order: 3; flex-basis: 100%; }
+
+@media (max-width: 700px) {
+  .con-vista-previa { grid-template-columns: 1fr; }
+  /* La vista previa va encima de las opciones: cada toque se ve al momento */
+  .vista-previa { position: static; order: -1; max-width: 180px; justify-self: center; }
+}

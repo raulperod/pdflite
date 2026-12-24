@@ -1,0 +1,8 @@
+.campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 22px; }
+.campo { display: flex; flex-direction: column; gap: 6px; }
+.campo__etiqueta { font: 700 16px var(--texto); }
+.campo__req { color: var(--corte); }
+.campo__ayuda { margin: 0; font-size: 16px; color: var(--tinta-2); }
+.campos > .segmentos { grid-column: 1 / -1; }
+.campo__error { margin: 0; font-size: 14px; color: var(--corte-texto); }
+.campos > .campo:has(.control-cantidad) { grid-column: 1 / -1; }

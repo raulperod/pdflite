@@ -1,5 +1,5 @@
 import { useInstalacion } from '../logica/instalar'
-import Icono from './Icono'
+import { Icono } from '../ui'
 
 // Oferta discreta para tener PDFLITE con su icono y su propia ventana.
 export default function InstalarApp() {

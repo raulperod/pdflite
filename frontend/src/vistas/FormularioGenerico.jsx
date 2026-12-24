@@ -2,9 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import SubirArchivos from '../componentes/SubirArchivos'
 import ArchivoElegido from '../componentes/ArchivoElegido'
 import OpcionesHerramienta from '../componentes/OpcionesHerramienta'
-import CampoClave from '../componentes/CampoClave'
-import Cargando from '../componentes/Cargando'
-import Alerta from '../componentes/Alerta'
+import { Alerta, Cargando, Clave } from '../ui'
 import NotaOriginal from '../componentes/NotaOriginal'
 import ResultadoDescarga from '../componentes/ResultadoDescarga'
 import Lote from './Lote'
@@ -171,7 +169,7 @@ export default function FormularioGenerico({ herramienta }) {
       {revision.estado === 'revisando' && <Cargando mensaje="Abriendo el documento…" />}
 
       {pideClave && (
-        <CampoClave
+        <Clave
           id={`clave-pdf-${herramienta.id}`}
           etiqueta="Contraseña de este PDF"
           ayuda="Este PDF está protegido. Escribe su contraseña para continuar."

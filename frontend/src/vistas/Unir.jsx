@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import SubirArchivos from '../componentes/SubirArchivos'
 import ListaReordenable from '../componentes/ListaReordenable'
-import Cargando from '../componentes/Cargando'
-import Alerta from '../componentes/Alerta'
-import Icono from '../componentes/Icono'
-import CampoClave from '../componentes/CampoClave'
+import { Alerta, Cargando, Clave, Icono } from '../ui'
 import HojaMiniatura from '../componentes/HojaMiniatura'
 import NotaOriginal from '../componentes/NotaOriginal'
 import NombreArchivo from '../componentes/NombreArchivo'
@@ -235,7 +232,7 @@ export default function Unir() {
                     </span>
                     {it.estado === 'protegido' && (
                       <div className="ficha-archivo__clave">
-                        <CampoClave
+                        <Clave
                           id={`unir-clave-${it.clave}`}
                           etiqueta={`Contraseña de ${it.file.name}`}
                           valor={it.contrasena}

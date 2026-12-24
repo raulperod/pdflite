@@ -1,5 +1,5 @@
-import { useContext, useEffect, useRef, useState } from 'react'
-import Icono from './Icono'
+import { useContext, useEffect, useRef } from 'react'
+import { ZonaSubida } from '../ui'
 import { HerramientaContexto, useTrabajos } from '../trabajos'
 
 // Zona de subida con arrastrar y soltar (drag & drop) + selector de archivos.
@@ -20,7 +20,6 @@ export default function SubirArchivos({
   compacto = false, // version reducida: "Añadir más" cuando ya hay archivos
   enfocar = false, // al volver a la zona de subida tras un resultado o un error
 }) {
-  const inputRef = useRef(null)
   const zonaRef = useRef(null)
   useEffect(() => {
     if (enfocar) zonaRef.current?.focus()
@@ -33,62 +32,20 @@ export default function SubirArchivos({
     if (archivo) onSeleccion([archivo])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entregas])
-  const [arrastrando, setArrastrando] = useState(false)
   const cfg = ACEPTA[acepta] || ACEPTA.pdf
 
-  function manejarArchivos(lista) {
-    const archivos = Array.from(lista || [])
-    if (!archivos.length) return
-    onSeleccion(multiple ? archivos : [archivos[0]])
-  }
-
   return (
-    <div
+    <ZonaSubida
       ref={zonaRef}
-      className={`dropzone ${compacto ? 'dropzone--compacta' : ''} ${arrastrando ? 'dropzone--activa' : ''}`}
-      onClick={() => inputRef.current?.click()}
-      onDragOver={(e) => {
-        e.preventDefault()
-        setArrastrando(true)
-      }}
-      onDragLeave={() => setArrastrando(false)}
-      onDrop={(e) => {
-        e.preventDefault()
-        setArrastrando(false)
-        manejarArchivos(e.dataTransfer.files)
-      }}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault() // Espacio no debe desplazar la pagina
-          inputRef.current?.click()
-        }
-      }}
-    >
-      <Icono nombre="ui-subir" className="dropzone__icono" />
-      <p className="dropzone__titulo">
-        {texto ||
-          (tactil()
-            ? `Toca aquí para elegir ${multiple ? 'los archivos' : 'el archivo'}`
-            : `Suelta ${multiple ? 'los archivos' : 'el archivo'} aquí o haz clic para elegir`)}
-      </p>
-      {!compacto && (
-        <p className="dropzone__sub">
-          Formatos: {cfg.etiqueta} · Tus archivos se procesan en este servidor y no salen de tu organización.
-        </p>
-      )}
-      <input
-        ref={inputRef}
-        type="file"
-        accept={cfg.attr}
-        multiple={multiple}
-        hidden
-        onChange={(e) => {
-          manejarArchivos(e.target.files)
-          e.target.value = '' // permite volver a elegir el mismo archivo
-        }}
-      />
-    </div>
+      acepta={cfg.attr}
+      multiple={multiple}
+      compacta={compacto}
+      onArchivos={onSeleccion}
+      titulo={texto ||
+        (tactil()
+          ? `Toca aquí para elegir ${multiple ? 'los archivos' : 'el archivo'}`
+          : `Suelta ${multiple ? 'los archivos' : 'el archivo'} aquí o haz clic para elegir`)}
+      detalle={!compacto && `Formatos: ${cfg.etiqueta} · Tus archivos se procesan en este servidor y no salen de tu organización.`}
+    />
   )
 }

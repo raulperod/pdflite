@@ -2,10 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import SubirArchivos from '../componentes/SubirArchivos'
 import ListaReordenable from '../componentes/ListaReordenable'
 import OpcionesHerramienta from '../componentes/OpcionesHerramienta'
-import CampoClave from '../componentes/CampoClave'
-import Cargando from '../componentes/Cargando'
-import Alerta from '../componentes/Alerta'
-import Icono from '../componentes/Icono'
+import { Alerta, Cargando, Clave, Icono } from '../ui'
 import NombreArchivo from '../componentes/NombreArchivo'
 import NotaOriginal from '../componentes/NotaOriginal'
 import { anexarCampos, camposVisibles, faltaEnCampos } from '../logica/campos'
@@ -361,7 +358,7 @@ export default function Lote({ herramienta, archivos, valores, onCambio, onSalir
               comprobar(it)
             }}
           >
-            <CampoClave
+            <Clave
               id={`lote-clave-${it.clave}`}
               etiqueta={`Contraseña de ${it.file.name}`}
               valor={it.contrasena}

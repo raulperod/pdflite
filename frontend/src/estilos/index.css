@@ -1,0 +1,27 @@
+/* Todos los estilos, en orden: a igualdad de peso gana lo último. Primero las
+   piezas del ui-kit y después lo propio de cada pantalla, que puede ajustarlas. */
+@import './variables.css';
+@import './base.css';
+
+@import '../ui/Icono.css';
+@import '../ui/Boton.css';
+@import '../ui/BotonIcono.css';
+@import '../ui/Campo.css';
+@import '../ui/Entrada.css';
+@import '../ui/Clave.css';
+@import '../ui/Color.css';
+@import '../ui/Deslizador.css';
+@import '../ui/ElegirArchivo.css';
+@import '../ui/Segmentos.css';
+@import '../ui/Interruptor.css';
+@import '../ui/Alerta.css';
+@import '../ui/Cargando.css';
+@import '../ui/Progreso.css';
+@import '../ui/ZonaSubida.css';
+@import '../ui/Ficha.css';
+
+@import './tablero.css';
+@import './banco.css';
+@import './hojas.css';
+@import './listas.css';
+@import './lienzo.css';

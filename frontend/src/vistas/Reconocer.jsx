@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import SubirArchivos from '../componentes/SubirArchivos'
 import ArchivoElegido from '../componentes/ArchivoElegido'
 import AperturaPdf from '../componentes/AperturaPdf'
-import Alerta from '../componentes/Alerta'
-import Cargando from '../componentes/Cargando'
+import { Alerta, Cargando, Progreso } from '../ui'
 import ResultadoDescarga from '../componentes/ResultadoDescarga'
 import { insistir } from '../logica/cola'
 import { useAlSalir } from '../logica/useAlSalir'
@@ -225,7 +224,7 @@ export default function Reconocer() {
 
           {estado === 'leyendo' && (
             <div className="reconocer__avance">
-              <progress className="reconocer__barra" max={escaneadas.length} value={leidas.length} aria-label="Páginas leídas" />
+              <Progreso maximo={escaneadas.length} valor={leidas.length} etiqueta="Páginas leídas" />
               <p className="reconocer__cuenta" role="status">
                 {leidas.length ? `Leídas ${leidas.length} de ${cuantas(escaneadas.length)}…` : `Leyendo ${cuantas(escaneadas.length)}…`}
               </p>

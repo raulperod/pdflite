@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { FLECHAS, PASO, entre, escalar, estilo, mover } from '../logica/zonas'
-import Icono from './Icono'
+import { Icono } from '../ui'
 
 // Una pagina en grande con sus campos rellenables y lo que se le ponga encima.
 // - medida: [ancho, alto] de la hoja en puntos.
