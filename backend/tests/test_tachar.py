@@ -6,6 +6,7 @@ import json
 import fitz
 import pytest
 from PIL import Image, ImageDraw
+from pypdf import PdfReader
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
@@ -298,6 +299,20 @@ class TestTacharZonas:
 
 
 class TestCasosRaros:
+    def test_hoja_con_otra_unidad(self, pedir):
+        doc = fitz.open(stream=_pdf("SECRETO", "vecino"))
+        doc.xref_set_key(doc.page_xref(0), "UserUnit", "2")
+        datos = doc.tobytes()
+        pix = fitz.open(stream=datos)[0].get_pixmap()
+        zona = _zona(datos, "SECRETO")
+        fin = fitz.open(stream=pedir(datos, [zona]).content)[0]
+        assert "SECRETO" not in fin.get_text() and "vecino" in fin.get_text()
+        nuevo = fin.get_pixmap()
+        assert (nuevo.width, nuevo.height) == (pix.width, pix.height)
+        negros = [x for x in range(nuevo.width) if nuevo.pixel(x, int((zona[2] + zona[4] / 2) * nuevo.height)) == (0, 0, 0)]
+        assert min(negros) / nuevo.width == pytest.approx(zona[1], abs=0.01)
+        assert max(negros) / nuevo.width == pytest.approx(zona[1] + zona[3], abs=0.01)
+
     def test_dos_paginas_con_el_mismo_contenido(self, pedir):
         doc = fitz.open(stream=_pdf("SECRETO", paginas=2))
         doc.xref_set_key(doc.page_xref(1), "Contents", doc.xref_get_key(doc.page_xref(0), "Contents")[1])
@@ -468,6 +483,65 @@ class TestNoQuedaElOriginal:
             if fin.xref_get_key(x, "Subtype")[1] == "/Image":
                 assert fitz.Pixmap(fin, x).samples != original
 
+    @pytest.mark.parametrize("quien", ["OBJR", "MCR", "DR", "Type3", "trama", "sello"])
+    def test_original_al_que_apunta_otra_cosa(self, pedir, quien):
+        doc = fitz.open(stream=_pdf("vecino"))
+        p = doc[0].xref
+        tipo, recursos = doc.xref_get_key(p, "Resources")
+        x = _objeto(doc, f"<</Type/XObject/Subtype/Form/BBox[0 0 600 800]/Resources {recursos}>>", b"BT /helv 12 Tf 72 700 Td (SECRETO) Tj ET")
+        res = _objeto(doc, f"<</Font {doc.xref_get_key(int(recursos.split()[0]), 'Font')[1] if tipo == 'xref' else doc.xref_get_key(p, 'Resources/Font')[1]}/XObject<</X {x} 0 R>>>>")
+        doc.xref_set_key(p, "Resources", f"{res} 0 R")
+        c = doc[0].get_contents()[0]
+        doc.update_stream(c, doc.xref_stream(c) + b" /X Do")
+        raiz = doc.pdf_catalog()
+        if quien in ("OBJR", "MCR"):
+            que = f"<</Type/OBJR/Obj {x} 0 R>>" if quien == "OBJR" else f"<</Type/MCR/MCID 0/Pg {p} 0 R/Stm {x} 0 R>>"
+            arbol = _objeto(doc, "<</Type/StructTreeRoot>>")
+            elem = _objeto(doc, f"<</Type/StructElem/S/P/P {arbol} 0 R/K {que}>>")
+            doc.xref_set_key(arbol, "K", f"[{elem} 0 R]")
+            doc.xref_set_key(raiz, "StructTreeRoot", f"{arbol} 0 R")
+        elif quien == "DR":
+            doc.xref_set_key(raiz, "AcroForm", f"<</Fields[]/DR {res} 0 R>>")
+        elif quien == "Type3":
+            letra = _objeto(doc, "<<>>", b"600 0 0 0 500 500 d1 0 0 500 500 re f")
+            f = _objeto(doc, f"<</Type/Font/Subtype/Type3/FontBBox[0 0 500 500]/FontMatrix[.001 0 0 .001 0 0]/CharProcs<</A {letra} 0 R>>/Encoding<</Differences[65/A]>>/FirstChar 65/LastChar 65/Widths[600]/Resources {res} 0 R>>")
+            doc.xref_set_key(res, "Font/T3", f"{f} 0 R")
+        elif quien == "trama":
+            t = _objeto(doc, f"<</Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 9 9]/XStep 9/YStep 9/Resources {res} 0 R>>", b"0 0 4 4 re f")
+            doc.xref_set_key(res, "Pattern", f"<</T {t} 0 R>>")
+        else:
+            ap = _objeto(doc, f"<</Type/XObject/Subtype/Form/BBox[0 0 50 50]/Resources {res} 0 R>>", b"0 0 40 40 re f")
+            sello = _objeto(doc, f"<</Type/Annot/Subtype/Stamp/F 4/Rect[400 100 450 150]/AP<</N {ap} 0 R>>>>")
+            doc.xref_set_key(p, "Annots", f"[{sello} 0 R]")
+        datos = doc.tobytes()
+        r = pedir(datos, [_zona(datos, "SECRETO")])
+        assert r.status_code == 422 or b"SECRETO" not in _crudo(r.content)
+        assert r.status_code == 200, r.text
+
+    def test_membrete_compartido_y_type3_sin_recursos(self, pedir):
+        doc = fitz.open(stream=_pdf("SECRETO", paginas=2))
+        x = _objeto(doc, "<</Type/XObject/Subtype/Form/BBox[0 0 600 800]>>", b"0 0 1 rg 100 100 200 200 re f")
+        letra = _objeto(doc, "<<>>", b"600 0 0 0 500 500 d1 0 0 500 500 re f")
+        f = _objeto(doc, f"<</Type/Font/Subtype/Type3/FontBBox[0 0 500 500]/FontMatrix[.001 0 0 .001 0 0]/CharProcs<</A {letra} 0 R>>/Encoding<</Differences[65/A]>>/FirstChar 65/LastChar 65/Widths[600]>>")
+        for i in (0, 1):
+            _recurso(doc, doc.page_xref(i), "XObject", f"<</Fondo {x} 0 R>>")
+            c = doc[i].get_contents()[0]
+            doc.update_stream(c, doc.xref_stream(c) + b" q /Fondo Do Q" + (b" BT /T3 20 Tf 72 100 Td (A) Tj ET" if i else b""))
+        fuentes = f"<</helv {doc[0].get_fonts()[0][0]} 0 R/T3 {f} 0 R>>"
+        _recurso(doc, doc.page_xref(1), "Font", fuentes)
+        datos = doc.tobytes()
+        r = pedir(datos, [_zona(datos, "SECRETO")])
+        assert r.status_code == 200, r.text
+        assert fitz.open(stream=r.content)[1].get_pixmap().pixel(200, 642) == (0, 0, 255)
+
+    def test_adjunto_en_contenido_multimedia(self, pedir):
+        doc = fitz.open(stream=_pdf("SECRETO"))
+        adj = _objeto(doc, "<</Type/EmbeddedFile>>", b"SECRETO adjunto")
+        nota = _objeto(doc, f"<</Type/Annot/Subtype/Screen/Rect[300 100 400 200]/A<</S/Rendition/R<</S/MR/C<</S/MCD/D<</Type/Filespec/F(a.mp4)/EF<</F {adj} 0 R>>>>>>>>>>>>")
+        doc.xref_set_key(doc.page_xref(0), "Annots", f"[{nota} 0 R]")
+        datos = doc.tobytes()
+        assert b"SECRETO" not in _crudo(pedir(datos, [_zona(datos, "SECRETO")]).content)
+
     def test_formulario_en_la_lista_sin_dibujar(self, pedir):
         doc = fitz.open(stream=_pdf("SECRETO visible"))
         fuente = doc.xref_get_key(doc.page_xref(0), "Resources")[1]
@@ -528,7 +602,8 @@ class TestNoQuedaElOriginal:
         textos = _textos(pedir(datos, [_zona(datos, "SECRETO")]).content)
         assert "SECRETO" not in textos[0] and "SECRETO" in textos[1]
 
-    def test_imagen_dentro_de_una_trama(self, pedir):
+    @pytest.mark.parametrize("nombre", ["T", "P", "Pg"])
+    def test_imagen_dentro_de_una_trama(self, pedir, nombre):
         doc = fitz.open()
         p = doc.new_page(width=600, height=800)
         img = p.insert_image(fitz.Rect(0, 0, 10, 10), stream=_ruido())
@@ -537,8 +612,8 @@ class TestNoQuedaElOriginal:
             f"<</Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 300 300]/XStep 300/YStep 300/Resources<</XObject<</I {img} 0 R>>>>>>",
             b"q 300 0 0 300 0 0 cm /I Do Q",
         )
-        _recurso(doc, p.xref, "Pattern", f"<</T {trama} 0 R>>")
-        doc.update_stream(p.get_contents()[0], b"/Pattern cs /T scn 0 300 300 300 re f")
+        _recurso(doc, p.xref, "Pattern", f"<</{nombre} {trama} 0 R>>")
+        doc.update_stream(p.get_contents()[0], f"/Pattern cs /{nombre} scn 0 300 300 300 re f".encode())
         r = pedir(doc.tobytes(), [[1, 0.1, 0.35, 0.2, 0.1]])
         assert r.status_code == 422
 
@@ -617,6 +692,79 @@ class TestNoSePierdeLoDemas:
         fin = fitz.open(stream=r.content)[0]
         assert not any(i[0] == "c" for d in fin.get_drawings() for i in d["items"])
         assert fin.get_pixmap().pixel(450, 150)[0] < 120
+
+    @pytest.mark.parametrize("fondo", ["recorte", "foto debajo"])
+    def test_si_el_fondo_no_se_puede_reponer_igual_no_se_entrega(self, pedir, fondo):
+        doc = fitz.open()
+        p = doc.new_page(width=600, height=800)
+        if fondo == "foto debajo":
+            p.insert_image(fitz.Rect(0, 0, 600, 400), stream=_ruido())
+        p.draw_bezier((100, 100), (150, 160), (250, 60), (380, 190), color=(1, 1, 1))
+        x = p.get_contents()[-1]
+        tarjeta = b"q 50 600 450 110 re W n 0.1 0.2 0.6 rg 0 0 600 800 re f Q " if fondo == "recorte" else b"q 0.1 0.2 0.6 rg 50 600 450 110 re f Q "
+        doc.update_stream(x, tarjeta + doc.xref_stream(x))
+        r = pedir(doc.tobytes(), [[1, 95 / 600, 95 / 800, 200 / 600, 100 / 800]])
+        if r.status_code == 200:
+            pix = fitz.open(stream=r.content)[0].get_pixmap()
+            assert pix.pixel(450, 150)[0] < 60 and pix.pixel(300, 700) == (255, 255, 255)
+        else:
+            assert r.status_code == 422 and "dibujo" in r.json()["error"]
+        # Marcando el dibujo entero no hay nada que reponer.
+        r = pedir(doc.tobytes(), [[1, 95 / 600, 70 / 800, 295 / 600, 125 / 800]])
+        assert r.status_code == 200 and fitz.open(stream=r.content)[0].get_pixmap().pixel(450, 150)[0] < 60
+
+    def test_etiqueta_redonda_detras_de_la_palabra(self, pedir):
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf, pagesize=(600, 800))
+        c.drawImage(ImageReader(io.BytesIO(_ruido())), 0, 400, 600, 400)
+        c.setFillColorRGB(0.1, 0.2, 0.6)
+        c.rect(40, 600, 450, 100, stroke=0, fill=1)
+        c.setFillColorRGB(0.6, 0.1, 0.1)
+        c.roundRect(74, 642, 80, 24, 6, stroke=0, fill=1)
+        c.ellipse(74, 610, 154, 634, stroke=0, fill=1)
+        c.setFillColorRGB(1, 1, 1)
+        c.drawString(80, 650, "SECRETO")
+        c.drawString(80, 618, "SECRETO")
+        c.showPage()
+        c.save()
+        r = pedir(buf.getvalue(), palabras=["SECRETO"])
+        assert r.status_code == 200, r.text
+        assert fitz.open(stream=r.content)[0].get_pixmap().pixel(300, 150)[0] < 60
+
+    @pytest.mark.parametrize("entera", [False, True])
+    def test_degradado_en_la_cabecera(self, pedir, entera):
+        from reportlab.lib.colors import Color
+
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf, pagesize=(600, 800))
+        c.saveState()
+        if not entera:
+            p = c.beginPath()
+            p.rect(0, 700, 600, 100)
+            c.clipPath(p, stroke=0)
+        c.linearGradient(0, 700, 600, 700, (Color(0, 0, 0.6), Color(0.6, 0.8, 1)))
+        c.restoreState()
+        c.drawString(72, 750, "SECRETO")
+        c.showPage()
+        c.save()
+        r = pedir(buf.getvalue(), [[1, 60 / 600, 30 / 800, 100 / 600, 30 / 800]], palabras=["SECRETO"])
+        assert r.status_code == 200, r.text
+        assert b"SECRETO" not in _crudo(r.content)
+
+    def test_sello_que_usa_las_imagenes_de_la_pagina(self, pedir):
+        doc = fitz.open(stream=_pdf("SECRETO", paginas=2))
+        p = doc[1]
+        img = p.insert_image(fitz.Rect(300, 600, 301, 601), stream=_ruido())
+        doc.update_stream(p.get_contents()[-1], b" ")
+        nombre = p.get_images()[0][7]
+        ap = _objeto(doc, "<</Type/XObject/Subtype/Form/BBox[0 0 100 100]>>", f"q 100 0 0 100 0 0 cm /{nombre} Do Q".encode())
+        sello = _objeto(doc, f"<</Type/Annot/Subtype/Stamp/F 4/Rect[100 100 200 200]/AP<</N {ap} 0 R>>>>")
+        doc.xref_set_key(p.xref, "Annots", f"[{sello} 0 R]")
+        datos = doc.tobytes()
+        assert img
+        r = pedir(datos, [_zona(datos, "SECRETO")])
+        final = PdfReader(io.BytesIO(r.content))
+        assert len(final.pages[1]["/Resources"]["/XObject"]) == 1
 
     def test_recursos_con_nombres_cortos(self, pedir):
         doc = fitz.open(stream=_pdf("SECRETO", paginas=2))

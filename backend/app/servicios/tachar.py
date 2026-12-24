@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from urllib.parse import unquote
 
 import fitz
+from PIL import Image, ImageChops, ImageDraw
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, ByteStringObject, DictionaryObject, IndirectObject, NameObject, StreamObject, TextStringObject
 
@@ -220,6 +221,7 @@ def tachar_pdf(datos: bytes, marcas: str, ajustes: Ajustes, contrasena: str | No
     originales_cambiados: set[bytes] = set()
     with abrir_documento(datos, ajustes, contrasena) as doc:
         cajas = _a_coordenadas(doc, zonas)
+        hojas = [doc[i].mediabox for i in range(doc.page_count)]
         preparado, originales = _destapar(doc)
 
     with fitz.open(stream=preparado, filetype="pdf") as doc:
@@ -235,7 +237,7 @@ def tachar_pdf(datos: bytes, marcas: str, ajustes: Ajustes, contrasena: str | No
                 cajas.setdefault(i, []).extend((c * a_pdf).normalize() for c in halladas)
             if i in cajas:
                 antes = _objetos_dibujados(doc, pagina)
-                _borrar(pagina, [(c * pagina.transformation_matrix).normalize() for c in cajas[i]], letras or None)
+                _borrar(pagina, [(c * pagina.transformation_matrix).normalize() for c in cajas[i]], hojas[i] * pagina.transformation_matrix, letras or None)
                 ahora = _objetos_dibujados(doc, pagina)
                 originales_cambiados |= {_huella(doc.xref_stream_raw(x)) for x in antes - ahora}
         for xref, clave, valor in originales:
@@ -286,14 +288,16 @@ def _a_coordenadas(doc: fitz.Document, zonas) -> dict[int, list[fitz.Rect]]:
     return cajas
 
 
-def _destapar(doc: fitz.Document) -> tuple[bytes, list[tuple[int, str, str]]]:
+def _destapar(doc: fitz.Document, hoja_entera: bool = True) -> tuple[bytes, list[tuple[int, str, str]]]:
     """Deja a la vista todo lo que hay: capas ocultas y lo que el recorte
     esconde. Devuelve tambien como estaba, para dejarlo igual al terminar."""
     raiz = doc.pdf_catalog()
     cambios = [(raiz, "OCProperties", "null")]
     for i in range(doc.page_count):
         xref = doc.page_xref(i)
-        cambios += [(xref, "MediaBox", _HOJA_ENTERA), (xref, "CropBox", "null"), (xref, "Rotate", "0")]
+        cambios += [(xref, "Rotate", "0"), (xref, "UserUnit", "null")]
+        if hoja_entera:
+            cambios += [(xref, "MediaBox", _HOJA_ENTERA), (xref, "CropBox", _HOJA_ENTERA)]
     # Todas las lecturas antes que los cambios: una pagina puede repetirse.
     originales = [(xref, clave, doc.xref_get_key(xref, clave)[1]) for xref, clave, _ in cambios]
     # Marcas de tachado que otro programa dejo pendientes: no son nuestras y se
@@ -303,9 +307,6 @@ def _destapar(doc: fitz.Document) -> tuple[bytes, list[tuple[int, str, str]]]:
             pagina.delete_annot(anotacion)
     for xref, clave, valor in cambios:
         doc.xref_set_key(xref, clave, valor)
-    # Sin este tope, el recorte heredado volveria a aplicarse.
-    for i in range(doc.page_count):
-        doc.xref_set_key(doc.page_xref(i), "CropBox", _HOJA_ENTERA)
     return doc.tobytes(encryption=fitz.PDF_ENCRYPT_NONE), originales
 
 
@@ -401,7 +402,7 @@ def _tapadas(pagina: fitz.Page, zonas: list[fitz.Rect], letras: list[_Letra] | N
     return tapadas
 
 
-def _borrar(pagina: fitz.Page, zonas: list[fitz.Rect], letras: list[_Letra] | None = None) -> None:
+def _borrar(pagina: fitz.Page, zonas: list[fitz.Rect], hoja: fitz.Rect, letras: list[_Letra] | None = None) -> None:
     # Primero las letras. MuPDF quita las que toque el rectangulo, aunque sea por
     # el aire entre renglones; por eso se le da el centro de cada una.
     for intento in range(3):
@@ -414,7 +415,19 @@ def _borrar(pagina: fitz.Page, zonas: list[fitz.Rect], letras: list[_Letra] | No
             images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE, text=fitz.PDF_REDACT_TEXT_REMOVE
         )
     dibujos = pagina.get_drawings()
-    a_medias = any(_dibuja_en(d, zonas) for d in dibujos)
+    # MuPDF mide las curvas con sus puntos de apoyo, que pueden quedar fuera de la
+    # zona aunque el trazo se vea entero dentro.
+    enteros = [fitz.Rect(d["rect"]) for d in dibujos if _entero_en(d, zonas)]
+    a_medias = [fitz.Rect(d["rect"]) for d in dibujos if _dibuja_en(d, zonas)]
+    antes = _retrato(pagina, hoja) if enteros or a_medias else None
+    for r in enteros:
+        pagina.add_redact_annot(r + (-1, -1, 1, 1), fill=False)
+    if enteros:
+        pagina.apply_redactions(
+            images=fitz.PDF_REDACT_IMAGE_NONE,
+            graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,
+            text=fitz.PDF_REDACT_TEXT_NONE,
+        )
     for z in zonas:
         pagina.add_redact_annot(z, fill=(0, 0, 0))
     pagina.apply_redactions(
@@ -424,6 +437,30 @@ def _borrar(pagina: fitz.Page, zonas: list[fitz.Rect], letras: list[_Letra] | No
     )
     if a_medias:
         _reponer_fondos(pagina, dibujos, zonas)
+    if antes is not None and _cambio_fuera(antes, _retrato(pagina, hoja), hoja, [*zonas, *enteros, *a_medias]):
+        raise ArchivoInvalido(
+            "Una zona corta un dibujo (una firma, un trazo) y quitarlo estropearía lo que hay detrás. "
+            "Marca el dibujo entero e inténtalo de nuevo."
+        )
+
+
+def _retrato(pagina: fitz.Page, hoja: fitz.Rect) -> Image.Image:
+    escala = min(1.0, 1200 / max(hoja.width, hoja.height, 1))
+    pix = pagina.get_pixmap(matrix=fitz.Matrix(escala, escala), clip=hoja, colorspace=fitz.csRGB, alpha=False, annots=False)
+    return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+
+
+def _cambio_fuera(antes: Image.Image, ahora: Image.Image, hoja: fitz.Rect, zonas: list[fitz.Rect]) -> bool:
+    """Si la hoja se ve distinta en algun sitio que nadie marco."""
+    if antes.size != ahora.size:
+        return True
+    distinto = ImageChops.difference(antes, ahora)
+    lapiz = ImageDraw.Draw(distinto)
+    escala = antes.width / hoja.width
+    for z in zonas:
+        x0, y0, x1, y1 = ((z.x0 - hoja.x0) * escala, (z.y0 - hoja.y0) * escala, (z.x1 - hoja.x0) * escala, (z.y1 - hoja.y0) * escala)
+        lapiz.rectangle((x0 - 3, y0 - 3, x1 + 3, y1 + 3), fill=(0, 0, 0))
+    return any(sum(canal.histogram()[40:]) > 12 for canal in distinto.split())
 
 
 def _centros(letras: list[_Letra], juntas: bool) -> list[fitz.Rect]:
@@ -451,28 +488,84 @@ def _se_tocan(a, b) -> bool:
     return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
 
 
+def _es_marco(dibujo: dict) -> bool:
+    """Rectangulo, tarjeta de esquinas redondas o elipse: lineas rectas y curvas
+    que solo estan en las esquinas."""
+    curvas = [i for i in dibujo["items"] if i[0] == "c"]
+    if curvas:
+        # Una curva suelta tambien va de esquina a esquina: tiene que ser cerrado.
+        lados = [i for i in dibujo["items"] if i[0] in ("c", "l")]
+        principio, final = lados[0][1], lados[-1][-1]
+        cerrado = dibujo.get("closePath") or abs(principio.x - final.x) + abs(principio.y - final.y) < 0.5
+        if len(lados) < 4 or not cerrado:
+            return False
+    x0, y0, x1, y1 = dibujo["rect"]
+    holgura = 1 + (dibujo.get("width") or 0)
+    for i in dibujo["items"]:
+        if i[0] == "re" or i[0] == "qu" and i[1].is_rectangular:
+            continue
+        if i[0] == "qu":
+            return False
+        a, b, c, d = _limites(i[1:])
+        if i[0] == "l":
+            if min(c - a, d - b) > 0.5:
+                return False
+        elif min(abs(a - x0), abs(c - x1)) > holgura or min(abs(b - y0), abs(d - y1)) > holgura:
+            return False
+    return True
+
+
+def _limites(puntos) -> _Caja:
+    xs, ys = [p.x for p in puntos], [p.y for p in puntos]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _recorrido(dibujo: dict) -> _Caja:
+    """Lo que ocupa el trazo de verdad, sin los puntos de apoyo de las curvas."""
+    puntos = []
+    for i in dibujo["items"]:
+        if i[0] == "c":
+            p, q, r, s = i[1:5]
+            for n in range(13):
+                t, u = n / 12, 1 - n / 12
+                puntos.append(p * (u * u * u) + q * (3 * u * u * t) + r * (3 * u * t * t) + s * (t * t * t))
+        elif i[0] == "l":
+            puntos += i[1:3]
+        else:
+            q = fitz.Quad(i[1].quad) if i[0] == "re" else i[1]
+            puntos += [q.ul, q.ur, q.ll, q.lr]
+    return _limites(puntos)
+
+
+def _entero_en(dibujo: dict, zonas: list[fitz.Rect]) -> bool:
+    caja = dibujo["rect"]
+    if not any(_se_tocan(caja, z) for z in zonas) or any(_dentro(caja, z) for z in zonas):
+        return False
+    return any(_dentro(_recorrido(dibujo), z) for z in zonas if _se_tocan(caja, z))
+
+
 def _dibuja_en(dibujo: dict, zonas: list[fitz.Rect]) -> bool:
     """Un trazo que pasa por la zona y sobresale (una firma, letras convertidas en
     dibujo): hay que quitarlo entero. Las lineas de una tabla, los marcos y los
-    fondos cuyas esquinas quedan fuera no dicen nada de lo tachado."""
-    for z in zonas:
-        if not _se_tocan(dibujo["rect"], z) or _dentro(dibujo["rect"], z):
+    fondos no dicen nada de lo tachado."""
+    cerca = [z for z in zonas if _se_tocan(dibujo["rect"], z)]
+    if not cerca or _es_marco(dibujo) or any(_dentro(_recorrido(dibujo), z) for z in cerca):
+        return False
+    for i in dibujo["items"]:
+        if i[0] == "re" or i[0] == "qu" and i[1].is_rectangular:
             continue
-        for i in dibujo["items"]:
-            if i[0] == "re" or i[0] == "qu" and i[1].is_rectangular:
-                continue
-            puntos = i[1:] if i[0] in ("c", "l") else (i[1].ul, i[1].ur, i[1].ll, i[1].lr)
-            xs, ys = [p.x for p in puntos], [p.y for p in puntos]
-            if i[0] == "l" and min(max(xs) - min(xs), max(ys) - min(ys)) <= 0.5:
-                continue
-            if _se_tocan((min(xs), min(ys), max(xs), max(ys)), z):
-                return True
+        a, b, c, d = _limites(i[1:] if i[0] in ("c", "l") else (i[1].ul, i[1].ur, i[1].ll, i[1].lr))
+        if i[0] == "l" and min(c - a, d - b) <= 0.5:
+            continue
+        if any(_se_tocan((a, b, c, d), z) for z in cerca):
+            return True
     return False
 
 
 def _reponer_fondos(pagina: fitz.Page, antes: list[dict], zonas: list[fitz.Rect]) -> None:
     """MuPDF quita todos los dibujos que toca la zona o ninguno. Los que no dicen
-    nada (fondos y lineas) se vuelven a poner debajo."""
+    nada (fondos y lineas) se vuelven a poner debajo. Si llevaban recorte, trama o
+    algo detras no queda igual: por eso despues se compara la hoja."""
 
     def clave(d: dict):
         return d["type"], tuple(round(v) for v in d["rect"]), str(d.get("fill")), str(d.get("color"))
@@ -524,7 +617,7 @@ _DE_ESTRUCTURA = ("/Alt", "/ActualText", "/E", "/T")
 # Listas cuyas claves pone cada programa: ahi "/AA" puede ser una imagen.
 _CON_NOMBRES_LIBRES = (
     "/XObject", "/Font", "/ExtGState", "/ColorSpace", "/Pattern", "/Shading", "/Properties", "/CharProcs",
-    "/Dests", "/RoleMap", "/ClassMap", "/Colorants", "/N", "/D", "/R",
+    "/Dests", "/RoleMap", "/ClassMap", "/Colorants",
 )
 # Cadenas que no son texto de nadie: letra de los campos, fechas, claves...
 _NO_ES_TEXTO = (
@@ -542,6 +635,9 @@ def _limpiar(
     libres = {
         id(c[k]) for c in contenedores if isinstance(c, DictionaryObject) for k in _CON_NOMBRES_LIBRES if k in c
     }
+    # Los estados de una casilla o de un sello.
+    aspectos = [c["/AP"] for c in contenedores if isinstance(c, DictionaryObject) and "/AP" in c]
+    libres |= {id(a[k]) for a in aspectos if isinstance(a, DictionaryObject) for k in a}
     for contenedor in contenedores:
         if isinstance(contenedor, DictionaryObject) and id(contenedor) not in libres:
             for clave in _SOBRAN:
@@ -572,17 +668,54 @@ def _dejar_solo_lo_dibujado(escritor: PdfWriter, originales: set[bytes]) -> None
             pagina[NameObject("/Resources")] = propios
     for nodo in nodos.values():
         nodo.pop("/Resources", None)
-    for pagina in escritor.pages:
-        if _podar_formas(pagina, _datos_pagina(pagina), set()):
+    formulario = escritor.root_object["/AcroForm"] if "/AcroForm" in escritor.root_object else None
+    if isinstance(formulario, DictionaryObject) and isinstance(formulario.get("/DR"), (DictionaryObject, IndirectObject)):
+        # Solo hacen falta las letras; la lista puede ser la misma de una pagina.
+        prestados = formulario["/DR"]
+        formulario[NameObject("/DR")] = DictionaryObject(
+            {NameObject(k): prestados.raw_get(k) for k in prestados if k != "/XObject"}
+        )
+
+    vistos: set[int] = set()
+    dudosos = [p for p in escritor.pages if not _podar_formas(p, _datos_pagina(p), vistos)]
+    paginas = {id(p) for p in escritor.pages}
+    for objeto in list(_contenedores(escritor)):
+        # Formas, tramas, sellos y letras con lista propia, que puede ser la de una pagina.
+        if not isinstance(objeto, DictionaryObject) or "/Resources" not in objeto or id(objeto) in paginas:
             continue
-        # No se sabe que usa esta pagina: vale si no tiene ninguno de los tachados.
-        if originales & _huellas_en(pagina):
-            raise _fallo()
+        if objeto.get("/Type") in ("/Page", "/Pages"):
+            continue
+        try:
+            if isinstance(objeto, StreamObject):
+                datos = objeto.get_data()
+            else:
+                letras = objeto["/CharProcs"] if "/CharProcs" in objeto else {}
+                datos = b"\n".join(letras[k].get_data() for k in letras)
+        except Exception:  # noqa: BLE001
+            datos = None
+        if not _podar_formas(objeto, datos, vistos):
+            dudosos.append(objeto)
+
+    # No se sabe que usan estos: valen si no tienen ninguno de los tachados.
+    if originales and any(originales & {_huella(s._data) for s in _flujos_de(d)} for d in dudosos):
+        raise _fallo()
+    # Un original que ya no se dibuja en ninguna pagina pero al que apunta otra cosa
+    # (la estructura de accesibilidad, por ejemplo): se vacia.
+    dibujados = {id(s) for p in escritor.pages for s in _flujos_de(p)}
+    for objeto in escritor._objects:
+        if isinstance(objeto, StreamObject) and id(objeto) not in dibujados and _huella(objeto._data) in originales:
+            objeto.clear()
+            objeto._data = b""
 
 
-def _huellas_en(pagina: DictionaryObject) -> set[bytes]:
-    huellas, vistos = set(), set()
-    pendientes = [pagina["/Resources"]] if "/Resources" in pagina else []
+def _flujos_de(duenio: DictionaryObject) -> list[StreamObject]:
+    """Lo que se puede llegar a dibujar desde una pagina o una forma."""
+    flujos, vistos = [], set()
+    pendientes = [duenio["/Resources"]] if "/Resources" in duenio else []
+    for ref in _lista(duenio, "/Annots"):
+        anotacion = ref.get_object()
+        if isinstance(anotacion, DictionaryObject) and "/AP" in anotacion:
+            pendientes.append(anotacion["/AP"])
     while pendientes:
         objeto = pendientes.pop()
         objeto = objeto.get_object() if isinstance(objeto, IndirectObject) else objeto
@@ -590,9 +723,12 @@ def _huellas_en(pagina: DictionaryObject) -> set[bytes]:
             continue
         vistos.add(id(objeto))
         if isinstance(objeto, StreamObject):
-            huellas.add(_huella(objeto._data))
-        pendientes += list(objeto.values()) if isinstance(objeto, DictionaryObject) else list(objeto)
-    return huellas
+            flujos.append(objeto)
+        if isinstance(objeto, DictionaryObject):
+            pendientes += [v for k, v in objeto.items() if k != "/Parent"]
+        else:
+            pendientes += list(objeto)
+    return flujos
 
 
 def _contenedores(escritor: PdfWriter):
@@ -808,6 +944,15 @@ def _fallo() -> ArchivoInvalido:
 def _comprobar(final: bytes, cajas: dict[int, list[fitz.Rect]], palabras: list[Palabra]) -> None:
     with fitz.open(stream=final, filetype="pdf") as doc:
         destapado, _ = _destapar(doc)
+    if cajas:
+        # Las imagenes, en la hoja de verdad: en una enorme, un degradado no cabe.
+        with fitz.open(stream=final, filetype="pdf") as doc:
+            medido, _ = _destapar(doc, hoja_entera=False)
+        with fitz.open(stream=medido, filetype="pdf") as doc:
+            for i, zonas in cajas.items():
+                pagina = doc[i]
+                if _imagen_con_restos(doc, pagina, [(c * pagina.transformation_matrix).normalize() for c in zonas]):
+                    raise _fallo()
     with fitz.open(stream=destapado, filetype="pdf") as doc:
         for i in range(doc.page_count):
             if i not in cajas and not palabras:
@@ -815,7 +960,7 @@ def _comprobar(final: bytes, cajas: dict[int, list[fitz.Rect]], palabras: list[P
             pagina = doc[i]
             zonas = [(c * pagina.transformation_matrix).normalize() for c in cajas.get(i, [])]
             letras = _letras(pagina)
-            if zonas and (_tapadas(pagina, zonas, letras) or _imagen_con_restos(doc, pagina, zonas)):
+            if zonas and _tapadas(pagina, zonas, letras):
                 raise _fallo()
             if any(p.en_letras(letras) for p in palabras):
                 raise _fallo()
@@ -864,6 +1009,43 @@ def _imagen_con_restos(doc: fitz.Document, pagina: fitz.Page, zonas: list[fitz.R
                         x, y = int(p.x * pix.width), int(p.y * pix.height)
                         if 0 <= x < pix.width and 0 <= y < pix.height:
                             colores.add(pix.pixel(x, y))
-                if len(colores) > 1:
+                # Sin numero tambien salen los degradados, que no dicen nada.
+                if len(colores) > 1 and (info["xref"] or _con_imagenes_escondidas(doc, pagina)):
                     return True
     return False
+
+
+_REF = re.compile(r"(\d+) 0 R")
+_HACIA_ARRIBA = re.compile(r"/Parent \d+ 0 R")
+
+
+def _con_imagenes_escondidas(doc: fitz.Document, pagina: fitz.Page) -> bool:
+    """Si la pagina tiene tramas o mascaras con imagenes, que MuPDF no toca, o
+    imagenes escritas dentro del propio dibujo."""
+
+    def alcanza(xrefs) -> dict[int, str]:
+        vistos: dict[int, str] = {}
+        pendientes = list(xrefs)
+        while pendientes:
+            x = pendientes.pop()
+            if x in vistos or not 0 < x < doc.xref_length():
+                continue
+            vistos[x] = _HACIA_ARRIBA.sub("", doc.xref_object(x, compressed=True))
+            pendientes += map(int, _REF.findall(vistos[x]))
+        return vistos
+
+    def con_imagen(x: int, texto: str) -> bool:
+        if re.search(r"/Subtype ?/Image", texto):
+            return True
+        return doc.xref_is_stream(x) and bool(re.search(rb"\bBI\s.*?\bID\s", doc.xref_stream(x) or b"", re.S))
+
+    lista = doc.xref_get_key(pagina.xref, "Resources")[1]
+    todo = alcanza(map(int, _REF.findall(lista)))
+    raices = {x for x, texto in todo.items() if re.search(r"/PatternType 1\b", texto)}
+    for texto in [lista, *todo.values()]:
+        raices |= {int(m) for m in re.findall(r"/G (\d+) 0 R", texto)}
+    if any(con_imagen(x, texto) for x, texto in alcanza(raices).items()):
+        return True
+    return any(con_imagen(x, "") for x in pagina.get_contents()) or any(
+        con_imagen(x, "") for x, texto in todo.items() if re.search(r"/Subtype ?/Form", texto)
+    )

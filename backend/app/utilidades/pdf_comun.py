@@ -328,6 +328,41 @@ def _datos_pagina(pagina: PageObject) -> bytes | None:
         return None
 
 
+def _dibujos_sin_recursos(duenio: DictionaryObject, recursos: DictionaryObject) -> list[bytes] | None:
+    """Letras, tramas, mascaras y sellos sin lista propia: usan la de la pagina.
+    None si alguno no se puede leer."""
+
+    def diccionario(objeto, clave: str) -> DictionaryObject:
+        valor = objeto[clave] if isinstance(objeto, DictionaryObject) and clave in objeto else None
+        return valor if isinstance(valor, DictionaryObject) else DictionaryObject()
+
+    dibujos = []
+    for fuente in (diccionario(recursos, "/Font")[k] for k in diccionario(recursos, "/Font")):
+        if isinstance(fuente, DictionaryObject) and fuente.get("/Subtype") == "/Type3" and "/Resources" not in fuente:
+            letras = diccionario(fuente, "/CharProcs")
+            dibujos += [letras[k] for k in letras]
+    tramas = diccionario(recursos, "/Pattern")
+    dibujos += [tramas[k] for k in tramas]
+    estados = diccionario(recursos, "/ExtGState")
+    dibujos += [diccionario(estados[k], "/SMask").get("/G") for k in estados]
+    for ref in _lista(duenio, "/Annots"):
+        aspectos = diccionario(ref.get_object(), "/AP")
+        for aspecto in (aspectos[k] for k in aspectos):
+            if isinstance(aspecto, StreamObject):
+                dibujos.append(aspecto)
+            elif isinstance(aspecto, DictionaryObject):
+                dibujos += [aspecto[k] for k in aspecto]
+    datos = []
+    for dibujo in dibujos:
+        dibujo = dibujo.get_object() if dibujo is not None else None
+        if isinstance(dibujo, StreamObject) and "/Resources" not in dibujo:
+            try:
+                datos.append(dibujo.get_data())
+            except Exception:  # noqa: BLE001
+                return None
+    return datos
+
+
 def _podar_formas(duenio: DictionaryObject, datos: bytes | None, vistos: set[int]) -> bool:
     """Deja en los recursos de `duenio` solo las imagenes y formas que usa
     `datos`. Muchos programas ponen las de todas las paginas en una sola lista.
@@ -340,20 +375,13 @@ def _podar_formas(duenio: DictionaryObject, datos: bytes | None, vistos: set[int
         return True
     if datos is None:
         return False
-    # Letras y tramas dibujadas que toman prestados los recursos de la pagina.
-    for clave in ("/Font", "/Pattern"):
-        grupo = recursos.get(clave)
-        grupo = grupo.get_object() if grupo is not None else None
-        for ref in grupo.values() if isinstance(grupo, DictionaryObject) else ():
-            otro = ref.get_object()
-            if isinstance(otro, DictionaryObject) and "/Resources" not in otro and (
-                otro.get("/Subtype") == "/Type3" or otro.get("/PatternType") == 1
-            ):
-                return False
+    prestados = _dibujos_sin_recursos(duenio, recursos)
+    if prestados is None:
+        return False
 
     seguro = True
     usadas: dict[str, object] = {}
-    pendientes = [datos]
+    pendientes = [datos, *prestados]
     while pendientes:
         nombres = {NameObject.unnumber(n) for n in _NOMBRE.findall(pendientes.pop())}
         for clave in formas:
