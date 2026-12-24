@@ -8,10 +8,12 @@ import Icono from '../componentes/Icono.jsx'
 import LienzoPagina from '../componentes/LienzoPagina.jsx'
 import ResultadoDescarga from '../componentes/ResultadoDescarga.jsx'
 import { insistir } from '../logica/cola.js'
+import { sinTildes } from '../herramientas.js'
 import { enviarJSON, enviarYDescargar } from '../api'
 
 const POR_GRUPO = 5 // paginas que da el servidor de una vez
 const inicioDe = (n) => Math.floor((n - 1) / POR_GRUPO) * POR_GRUPO + 1
+const plegar = (t) => sinTildes(t).split(/\s+/).join(' ')
 const cuantas = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
 let siguienteId = 0
 
@@ -41,10 +43,10 @@ export default function Tachar() {
 
   useEffect(() => () => { turno.current += 1 }, [])
 
-  // El foco va a la zona recien puesta con el boton.
+  // El foco va a la zona recien puesta, o a la siguiente si se quito una.
   useEffect(() => {
     if (!porEnfocar.current) return
-    document.getElementById(`zona-${porEnfocar.current}`)?.focus()
+    document.getElementById(porEnfocar.current)?.focus()
     porEnfocar.current = null
   }, [zonas])
 
@@ -151,11 +153,18 @@ export default function Tachar() {
   }
   function crear(z, enfocar = false) {
     const id = ++siguienteId
-    if (enfocar) porEnfocar.current = id
+    if (enfocar) porEnfocar.current = `zona-${id}`
     cambiarZonas((prev) => [...prev, { ...z, id, pagina: actual }])
   }
   const cambiar = (id, z) => cambiarZonas((prev) => prev.map((x) => (x.id === id ? { ...x, ...z } : x)))
-  const quitar = (id) => cambiarZonas((prev) => prev.filter((x) => x.id !== id))
+  // `lugar`: donde estaba el foco, en la hoja («zona») o en la lista («quitar»).
+  function quitar(id, lugar) {
+    const vecinas = lugar === 'zona' ? deEsta : ordenadas
+    const i = vecinas.findIndex((z) => z.id === id)
+    const otra = vecinas[i + 1] ?? vecinas[i - 1]
+    porEnfocar.current = otra ? `${lugar}-${otra.id}` : 'tachar-anadir'
+    cambiarZonas((prev) => prev.filter((x) => x.id !== id))
+  }
 
   function quitarPalabra(id) {
     setPalabras((prev) => prev.filter((p) => p.id !== id))
@@ -177,7 +186,7 @@ export default function Tachar() {
       if (!r || mio !== turno.current) return
       const id = ++siguienteId
       const nuevas = r.zonas.map(([pagina, x, y, w, h]) => ({ id: ++siguienteId, pagina, x, y, w, h, palabra: id, fija: buscado }))
-      const repetidas = palabras.filter((p) => p.texto === buscado).map((p) => p.id)
+      const repetidas = palabras.filter((p) => plegar(p.texto) === plegar(buscado)).map((p) => p.id)
       setPalabras((prev) => [
         ...prev.filter((p) => !repetidas.includes(p.id)),
         { id, texto: buscado, dentro, veces: r.veces, otras: r.dentro, marcas: nuevas.length, paginas: new Set(r.zonas.map((z) => z[0])).size },
@@ -257,12 +266,13 @@ export default function Tachar() {
               <p className="campo__ayuda">Arrastra sobre la hoja para tapar lo que quieras borrar.</p>
               {hoja ? (
                 <LienzoPagina
+                  key={actual}
                   pagina={hoja}
                   zonas={deEsta}
                   primerNumero={ordenadas.length ? ordenadas.findIndex((z) => z.pagina === actual) + 1 : 1}
                   onCrear={ocupado ? () => {} : crear}
                   onCambiar={ocupado ? () => {} : cambiar}
-                  onQuitar={quitar}
+                  onQuitar={(id) => quitar(id, 'zona')}
                 />
               ) : fallo?.desde === inicioDe(actual) ? (
                 <Alerta tipo="error" accion={{ texto: 'Reintentar', onClick: () => ver(actual) }}>{fallo.mensaje}</Alerta>
@@ -316,7 +326,7 @@ export default function Tachar() {
                 </Alerta>
               )}
 
-              <button type="button" className="boton boton--texto" disabled={!hoja} onClick={() => crear({ x: 0.35, y: 0.45, w: 0.3, h: 0.05 }, true)}>Añadir una zona en el centro</button>
+              <button type="button" id="tachar-anadir" className="boton boton--texto" disabled={!hoja} onClick={() => crear({ x: 0.35, y: 0.45, w: 0.3, h: 0.05 }, true)}>Añadir una zona en el centro</button>
 
               {ordenadas.length > 0 && (
                 <ol className="tachar__lista" aria-label="Zonas marcadas">
@@ -325,7 +335,7 @@ export default function Tachar() {
                       <button type="button" className="boton boton--texto" aria-label={`Ver la zona ${i + 1}, página ${z.pagina}`} onClick={() => ver(z.pagina)}>
                         {i + 1}. Página {z.pagina}{z.fija ? ` · «${z.fija}»` : ''}
                       </button>
-                      <button type="button" className="ficha-archivo__quitar" aria-label={`Quitar la zona ${i + 1}`} onClick={() => quitar(z.id)}><Icono nombre="ui-cerrar" /></button>
+                      <button type="button" className="ficha-archivo__quitar" id={`quitar-${z.id}`} aria-label={`Quitar la zona ${i + 1}`} onClick={() => quitar(z.id, 'quitar')}><Icono nombre="ui-cerrar" /></button>
                     </li>
                   ))}
                 </ol>

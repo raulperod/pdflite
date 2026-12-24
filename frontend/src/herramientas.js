@@ -531,7 +531,7 @@ export const PANELES = [
 // Busqueda tolerante: nombre, descripcion, sinonimos ("juntar", "reducir"...)
 // y numero. Ignora tildes y mayusculas.
 const MARCAS_DIACRITICAS = new RegExp(`[${String.fromCharCode(0x300)}-${String.fromCharCode(0x36f)}]`, 'g') // tildes y dieresis tras normalize('NFD')
-const sinTildes = (t) => t.normalize('NFD').replace(MARCAS_DIACRITICAS, '').toLowerCase()
+export const sinTildes = (t) => t.normalize('NFD').replace(MARCAS_DIACRITICAS, '').toLowerCase()
 
 export function coincideHerramienta(h, filtro) {
   const q = sinTildes(filtro.trim())

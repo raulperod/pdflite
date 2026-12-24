@@ -328,16 +328,18 @@ def _datos_pagina(pagina: PageObject) -> bytes | None:
         return None
 
 
-def _podar_formas(duenio: DictionaryObject, datos: bytes | None, vistos: set[int]) -> None:
+def _podar_formas(duenio: DictionaryObject, datos: bytes | None, vistos: set[int]) -> bool:
     """Deja en los recursos de `duenio` solo las imagenes y formas que usa
     `datos`. Muchos programas ponen las de todas las paginas en una sola lista.
-    Ante la duda no quita nada: perder una imagen es peor."""
+    Ante la duda no quita nada y devuelve False: perder una imagen es peor."""
     recursos = duenio.get("/Resources")
     recursos = recursos.get_object() if recursos is not None else None
     formas = recursos.get("/XObject") if isinstance(recursos, DictionaryObject) else None
     formas = formas.get_object() if formas is not None else None
-    if datos is None or not isinstance(formas, DictionaryObject) or not formas:
-        return
+    if not isinstance(formas, DictionaryObject) or not formas:
+        return True
+    if datos is None:
+        return False
     # Letras y tramas dibujadas que toman prestados los recursos de la pagina.
     for clave in ("/Font", "/Pattern"):
         grupo = recursos.get(clave)
@@ -347,8 +349,9 @@ def _podar_formas(duenio: DictionaryObject, datos: bytes | None, vistos: set[int
             if isinstance(otro, DictionaryObject) and "/Resources" not in otro and (
                 otro.get("/Subtype") == "/Type3" or otro.get("/PatternType") == 1
             ):
-                return
+                return False
 
+    seguro = True
     usadas: dict[str, object] = {}
     pendientes = [datos]
     while pendientes:
@@ -363,18 +366,19 @@ def _podar_formas(duenio: DictionaryObject, datos: bytes | None, vistos: set[int
             try:
                 interior = forma.get_data()
             except Exception:  # noqa: BLE001
-                return
+                return False
             if "/Resources" not in forma:
                 pendientes.append(interior)
             elif not isinstance(ref, IndirectObject) or ref.idnum not in vistos:
                 if isinstance(ref, IndirectObject):
                     vistos.add(ref.idnum)
-                _podar_formas(forma, interior, vistos)
+                seguro = _podar_formas(forma, interior, vistos) and seguro
 
     if len(usadas) < len(formas):
         propios = DictionaryObject({NameObject(k): recursos.raw_get(k) for k in recursos})
         propios[NameObject("/XObject")] = DictionaryObject({NameObject(k): v for k, v in usadas.items()})
         duenio[NameObject("/Resources")] = propios
+    return seguro
 
 
 _NOMBRE = re.compile(rb"/[^\x00\t\n\f\r ()<>\[\]{}/%]*")

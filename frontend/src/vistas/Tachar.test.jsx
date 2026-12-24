@@ -126,6 +126,35 @@ describe('Tachar', () => {
     expect(boton('Tachar 1 zona')).toBeEnabled()
   })
 
+  it('cambiar de página a mitad de un trazo no deja la zona en la página nueva', async () => {
+    const { container } = await abrir()
+    const lienzo = container.querySelector('.lienzo')
+    fireEvent.pointerDown(lienzo, { clientX: 10, clientY: 10, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(lienzo, { clientX: 40, clientY: 40, pointerId: 1 })
+    fireEvent.click(boton('Página siguiente'))
+    fireEvent.pointerUp(container.querySelector('.lienzo'), { clientX: 60, clientY: 60, pointerId: 1 })
+    expect(boton('Marca algo para tachar')).toBeDisabled()
+  })
+
+  it('la misma palabra escrita de otra forma no se añade dos veces', async () => {
+    hallazgos['  ana'] = hallazgos.ANÁ = hallazgos.Ana
+    await abrir()
+    await buscar('Ana')
+    await buscar('ANÁ')
+    expect(screen.queryByText('«Ana»')).toBeNull()
+    expect(boton('Tachar 2 zonas')).toBeEnabled()
+  })
+
+  it('al quitar con el teclado, el foco pasa a otra zona o al botón de añadir', async () => {
+    await abrir()
+    fireEvent.click(boton('Añadir una zona en el centro'))
+    fireEvent.click(boton('Añadir una zona en el centro'))
+    fireEvent.keyDown(boton(/^Zona 2 de la página 1/), { key: 'Delete' })
+    expect(boton(/^Zona 1 de la página 1/)).toHaveFocus()
+    fireEvent.keyDown(boton(/^Zona 1 de la página 1/), { key: 'Delete' })
+    expect(boton('Añadir una zona en el centro')).toHaveFocus()
+  })
+
   it('la lista lleva a la página de cada zona', async () => {
     await abrir()
     await buscar('Ana')

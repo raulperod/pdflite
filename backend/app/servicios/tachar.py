@@ -7,21 +7,24 @@ que queda fuera del recorte. Antes de entregar se vuelve a abrir el resultado y
 se comprueba: si algo sigue dentro, no se entrega.
 """
 
+import hashlib
 import io
 import json
 import math
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
+from urllib.parse import unquote
 
 import fitz
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import ArrayObject, ByteStringObject, DictionaryObject, IndirectObject, NameObject, TextStringObject
+from pypdf.generic import ArrayObject, ByteStringObject, DictionaryObject, IndirectObject, NameObject, StreamObject, TextStringObject
 
 from ..config import Ajustes
 from ..modelos.esquemas import RespuestaBusqueda
 from ..utilidades.errores import ArchivoInvalido, ParametroInvalido
-from ..utilidades.pdf_comun import abrir_documento, copiar_documento, escribir_a_bytes
+from ..utilidades.pdf_comun import _datos_pagina, _podar_formas, _sin_repetidas, abrir_documento, copiar_documento, escribir_a_bytes
 
 MAX_ZONAS = 5000
 MAX_PALABRAS = 30
@@ -51,19 +54,36 @@ class _Letra:
 
 
 def _letras(pagina: fitz.Page) -> list[_Letra]:
+    letras = _leer_letras(pagina, _BANDERAS)
+    # Las letras Type3 son dibujos y su caja no sale de la letra: hay que medirla.
+    if any(f[2] == "Type3" for f in pagina.get_fonts(full=True)):
+        medidas = _leer_letras(pagina, _BANDERAS | fitz.TEXT_ACCURATE_BBOXES)
+        if len(medidas) == len(letras):
+            for letra, medida in zip(letras, medidas):
+                a, b = letra.caja, medida.caja
+                if b[2] - b[0] > 0.01 and b[3] - b[1] > 0.01:
+                    letra.caja = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+    return letras
+
+
+def _leer_letras(pagina: fitz.Page, banderas: int) -> list[_Letra]:
     letras = []
     renglon = 0
-    for bloque in pagina.get_text("rawdict", flags=_BANDERAS)["blocks"]:
+    for bloque in pagina.get_text("rawdict", flags=banderas)["blocks"]:
         for linea in bloque.get("lines", ()):
             renglon += 1
             recta = abs(linea["dir"][1]) < 0.01 and linea["dir"][0] > 0
             for tramo in linea["spans"]:
                 alto = tramo["size"]
                 for c in tramo["chars"]:
-                    x0, y0, x1, y1 = caja = c["bbox"]
-                    if recta:
-                        base = c["origin"][1]
-                        x0, y0, x1, y1 = caja = (x0, base - 0.75 * alto, max(x1, x0 + 0.5), base + 0.22 * alto)
+                    x0, y0, x1, y1 = c["bbox"]
+                    base = c["origin"][1]
+                    arriba, abajo = base - 0.75 * alto, base + 0.22 * alto
+                    # Salvo si no cuadra: letras volteadas o de medidas raras.
+                    if recta and y0 - 0.3 * alto <= arriba and abajo <= y1 + 0.3 * alto and abajo - arriba >= 0.3 * (y1 - y0):
+                        y0, y1 = arriba, abajo
+                    x1, y1 = max(x1, x0 + 0.05), max(y1, y0 + 0.05)
+                    caja = (x0, y0, x1, y1)
                     centro = ((x0 + x1) / 2, (y0 + y1) / 2)
                     letras.append(_Letra(c["c"], caja, centro, renglon, recta))
     return letras
@@ -72,6 +92,14 @@ def _letras(pagina: fitz.Page) -> list[_Letra]:
 def _plegar(texto: str) -> str:
     """Sin tildes ni mayusculas. Puede dar mas de una letra ("ﬁ" -> "fi")."""
     return "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c)).casefold()
+
+
+def _borde(letra: str, sentido: str) -> str:
+    """Donde acaba una palabra: "Perez" esta entera en Contrato_Perez y Perez2024,
+    y 4567 no lo esta en 14567."""
+    if letra.isalpha():
+        return sentido + r"[^\W\d_])"
+    return sentido + r"\d)" if letra.isdigit() else ""
 
 
 class Palabra:
@@ -85,9 +113,7 @@ class Palabra:
         partido = r"(?:[-\u00ad\u2010]\s*\n\s*)?"
         cuerpo = r"\s+".join(partido.join(re.escape(c) for c in t) for t in trozos)
         if not dentro:
-            antes = r"(?<!\w)" if re.match(r"\w", trozos[0]) else ""
-            despues = r"(?!\w)" if re.search(r"\w$", trozos[-1]) else ""
-            cuerpo = antes + cuerpo + despues
+            cuerpo = _borde(trozos[0][0], "(?<!") + cuerpo + _borde(trozos[-1][-1], "(?!")
         self._patron = re.compile(cuerpo)
 
     def _tramos(self, partes: list[str]) -> list[tuple[int, int]]:
@@ -109,8 +135,8 @@ class Palabra:
             quien.append(letra)
         return [[x for x in quien[a:b] if x is not None and x.texto.strip()] for a, b in self._tramos(partes)]
 
-    def esta_en(self, texto: str) -> bool:
-        return bool(self._tramos(list(texto)))
+    def veces_en(self, texto: str) -> int:
+        return len(self._tramos(list(texto)))
 
     def quitar_de(self, texto: str) -> str:
         letras = list(texto)
@@ -153,6 +179,9 @@ def buscar_texto(
                 zonas.append([n, r.x0 / hoja.width, r.y0 / hoja.height, r.width / hoja.width, r.height / hoja.height])
             if len(zonas) > MAX_ZONAS:
                 raise ParametroInvalido("Ese texto aparece demasiadas veces. Escribe algo más concreto.")
+        ajenos = [str(v) for v in (doc.metadata or {}).values() if v] + [m[1] for m in doc.get_toc()]
+        # Las que estan enteras se quitan sin preguntar; de las otras se avisa.
+        todas += sum(suelta.veces_en(t) - palabra.veces_en(t) for t in ajenos)
     return RespuestaBusqueda(veces=veces, dentro=max(0, todas - veces), zonas=zonas, sin_texto=sin_texto)
 
 
@@ -173,7 +202,7 @@ def leer_marcas(texto: str) -> tuple[list[list[float]], list[Palabra]]:
             if not (-0.01 <= z[1] <= 1 and -0.01 <= z[2] <= 1 and 0 < z[3] <= 1.02 and 0 < z[4] <= 1.02):
                 raise malo
         buscadas = [Palabra(str(p["texto"]), p.get("dentro") is True) for p in palabras]
-    except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError) as exc:
         raise malo from exc
     if not zonas and not buscadas:
         raise ParametroInvalido("Marca al menos una zona para tachar.")
@@ -185,11 +214,16 @@ def leer_marcas(texto: str) -> tuple[list[list[float]], list[Palabra]]:
 def tachar_pdf(datos: bytes, marcas: str, ajustes: Ajustes, contrasena: str | None = None) -> bytes:
     zonas, palabras = leer_marcas(marcas)
     with abrir_documento(datos, ajustes, contrasena) as doc:
+        propias = [doc.page_xref(i) for i in range(doc.page_count)]
+        if len(set(propias)) < len(propias):
+            datos, contrasena = _con_paginas_propias(doc), None
+    originales_cambiados: set[bytes] = set()
+    with abrir_documento(datos, ajustes, contrasena) as doc:
         cajas = _a_coordenadas(doc, zonas)
         preparado, originales = _destapar(doc)
 
     with fitz.open(stream=preparado, filetype="pdf") as doc:
-        _quitar_texto_alternativo(doc)
+        _quitar_texto_alternativo(doc, palabras)
         for i in range(doc.page_count):
             if not palabras and i not in cajas:
                 continue
@@ -200,17 +234,39 @@ def tachar_pdf(datos: bytes, marcas: str, ajustes: Ajustes, contrasena: str | No
                 a_pdf = ~pagina.transformation_matrix
                 cajas.setdefault(i, []).extend((c * a_pdf).normalize() for c in halladas)
             if i in cajas:
-                _borrar(pagina, [(c * pagina.transformation_matrix).normalize() for c in cajas[i]])
+                antes = _objetos_dibujados(doc, pagina)
+                _borrar(pagina, [(c * pagina.transformation_matrix).normalize() for c in cajas[i]], letras or None)
+                ahora = _objetos_dibujados(doc, pagina)
+                originales_cambiados |= {_huella(doc.xref_stream_raw(x)) for x in antes - ahora}
         for xref, clave, valor in originales:
             doc.xref_set_key(xref, clave, valor)
         limpio = doc.tobytes(garbage=2)
 
     escritor = copiar_documento(PdfReader(io.BytesIO(limpio)))
-    _limpiar(escritor, cajas, palabras)
+    _limpiar(escritor, cajas, palabras, originales_cambiados)
     with fitz.open(stream=escribir_a_bytes(escritor), filetype="pdf") as doc:
         final = doc.tobytes(garbage=2, deflate=True)
     _comprobar(final, cajas, palabras)
     return final
+
+
+def _con_paginas_propias(doc: fitz.Document) -> bytes:
+    """La misma pagina puesta en dos sitios: marcar una no debe tachar la otra."""
+    lector = _sin_repetidas(PdfReader(io.BytesIO(doc.tobytes(encryption=fitz.PDF_ENCRYPT_NONE))))
+    lector.stream.seek(0)
+    return lector.stream.read()
+
+
+def _objetos_dibujados(doc: fitz.Document, pagina: fitz.Page) -> set[int]:
+    """Imagenes (con su transparencia) y formas de la lista de la pagina."""
+    xrefs = {f[0] for f in pagina.get_xobjects()}
+    for imagen in pagina.get_images(full=True):
+        xrefs |= {imagen[0], imagen[1]}
+    return {x for x in xrefs if x and doc.xref_is_stream(x)}
+
+
+def _huella(datos: bytes) -> bytes:
+    return hashlib.sha256(datos or b"").digest()
 
 
 def _a_coordenadas(doc: fitz.Document, zonas) -> dict[int, list[fitz.Rect]]:
@@ -254,11 +310,15 @@ def _destapar(doc: fitz.Document) -> tuple[bytes, list[tuple[int, str, str]]]:
 
 
 _ALTERNATIVO = re.compile(rb"/(?:ActualText|Alt|E)\s*(?=[(<])")
+_PIEZA = re.compile(rb"/(?:ActualText|Alt|E)\s*(?=[(<])|<<|>>|\(|%[^\r\n]*|\bID\s")
+_FIN_DE_IMAGEN = re.compile(rb"\sEI(?=\s|$)")
+_DE_CADENA = re.compile(rb"\\.|[()]", re.S)
 
 
-def _quitar_texto_alternativo(doc: fitz.Document) -> None:
+def _quitar_texto_alternativo(doc: fitz.Document, palabras: list[Palabra]) -> None:
     """El que va dentro del dibujo (/Span <</ActualText (...)>> BDC): dice en
-    palabras lo que se tacha, y MuPDF lo conserva."""
+    palabras lo que se tacha, y MuPDF lo conserva. Si hay palabras, tambien los
+    comentarios."""
     contenidos = {x for i in range(doc.page_count) for x in doc[i].get_contents()}
     for xref in range(1, doc.xref_length()):
         if not doc.xref_is_stream(xref):
@@ -269,40 +329,52 @@ def _quitar_texto_alternativo(doc: fitz.Document) -> None:
             datos = doc.xref_stream(xref)
         except Exception:  # noqa: BLE001
             continue
-        if datos and _ALTERNATIVO.search(datos):
-            doc.update_stream(xref, _sin_alternativo(datos))
+        if datos and (_ALTERNATIVO.search(datos) or palabras and b"%" in datos):
+            nuevos = _sin_alternativo(datos)
+            if nuevos != datos:
+                doc.update_stream(xref, nuevos)
 
 
 def _sin_alternativo(datos: bytes) -> bytes:
-    salida, desde = [], 0
-    for m in _ALTERNATIVO.finditer(datos):
-        if m.start() < desde or datos[m.end() : m.end() + 2] == b"<<":
-            continue
-        fin = _fin_de_cadena(datos, m.end())
-        if fin is None:
-            continue
-        salida.append(datos[desde : m.start()])
-        desde = fin
+    """Solo dentro de un diccionario << >>: en una cadena, «/E (neto)» es texto
+    que se ve."""
+    salida, desde, i, nivel = [], 0, 0, 0
+    while m := _PIEZA.search(datos, i):
+        pieza, i = m.group(), m.end()
+        if pieza == b"<<":
+            nivel += 1
+        elif pieza == b">>":
+            nivel = max(0, nivel - 1)
+        elif pieza[:1] == b"%":
+            salida.append(datos[desde : m.start()])
+            desde = i
+        elif pieza == b"(":
+            i = _fin_de_cadena(datos, m.start())
+        elif pieza[:2] == b"ID":
+            fin = _FIN_DE_IMAGEN.search(datos, i)
+            i = fin.end() if fin else len(datos)
+        elif pieza[:1] == b"/" and datos[i : i + 2] != b"<<":
+            i = _fin_de_cadena(datos, i)
+            if nivel:
+                salida.append(datos[desde : m.start()])
+                desde = i
     return b"".join([*salida, datos[desde:]])
 
 
-def _fin_de_cadena(datos: bytes, i: int) -> int | None:
+def _fin_de_cadena(datos: bytes, i: int) -> int:
+    """Donde acaba la cadena que empieza en `i`; si no se cierra, el final."""
     if datos[i : i + 1] == b"<":
         fin = datos.find(b">", i)
-        return fin + 1 if fin >= 0 else None
+        return fin + 1 if fin >= 0 else len(datos)
     nivel = 0
-    while i < len(datos):
-        c = datos[i]
-        if c == 0x5C:  # la barra protege lo siguiente
-            i += 1
-        elif c == 0x28:
+    for m in _DE_CADENA.finditer(datos, i):
+        if m.group() == b"(":
             nivel += 1
-        elif c == 0x29:
+        elif m.group() == b")":
             nivel -= 1
             if not nivel:
-                return i + 1
-        i += 1
-    return None
+                return m.end()
+    return len(datos)
 
 
 def _cubre(zona: _Caja, letra: _Letra) -> bool:
@@ -314,16 +386,26 @@ def _cubre(zona: _Caja, letra: _Letra) -> bool:
     )
 
 
-def _tapadas(pagina: fitz.Page, zonas: list[fitz.Rect]) -> list[_Letra]:
+def _tapadas(pagina: fitz.Page, zonas: list[fitz.Rect], letras: list[_Letra] | None = None) -> list[_Letra]:
     cajas = [tuple(z) for z in zonas]
-    return [x for x in _letras(pagina) if x.texto.strip() and any(_cubre(z, x) for z in cajas)]
+    tapadas, renglon, cerca = [], None, []
+    for x in _letras(pagina) if letras is None else letras:
+        if x.recta and x.renglon != renglon:
+            # Solo las zonas a la altura del renglon, con margen para letras de otro tamano.
+            alto = 2 * (x.caja[3] - x.caja[1])
+            cerca = [z for z in cajas if z[1] < x.caja[3] + alto and z[3] > x.caja[1] - alto]
+            renglon, de, a = x.renglon, x.caja[1] - alto, x.caja[3] + alto
+        candidatas = cerca if x.recta and x.caja[1] >= de and x.caja[3] <= a else cajas
+        if candidatas and x.texto.strip() and any(_cubre(z, x) for z in candidatas):
+            tapadas.append(x)
+    return tapadas
 
 
-def _borrar(pagina: fitz.Page, zonas: list[fitz.Rect]) -> None:
+def _borrar(pagina: fitz.Page, zonas: list[fitz.Rect], letras: list[_Letra] | None = None) -> None:
     # Primero las letras. MuPDF quita las que toque el rectangulo, aunque sea por
     # el aire entre renglones; por eso se le da el centro de cada una.
     for intento in range(3):
-        tapadas = _tapadas(pagina, zonas)
+        tapadas = _tapadas(pagina, zonas, letras if intento == 0 else None)
         if not tapadas:
             break
         for r in _centros(tapadas, juntas=intento == 0):
@@ -331,14 +413,17 @@ def _borrar(pagina: fitz.Page, zonas: list[fitz.Rect]) -> None:
         pagina.apply_redactions(
             images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE, text=fitz.PDF_REDACT_TEXT_REMOVE
         )
-    trazos = (
-        fitz.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED
-        if _hay_trazo_a_medias(pagina, zonas)
-        else fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED
-    )
+    dibujos = pagina.get_drawings()
+    a_medias = any(_dibuja_en(d, zonas) for d in dibujos)
     for z in zonas:
         pagina.add_redact_annot(z, fill=(0, 0, 0))
-    pagina.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS, graphics=trazos, text=fitz.PDF_REDACT_TEXT_NONE)
+    pagina.apply_redactions(
+        images=fitz.PDF_REDACT_IMAGE_PIXELS,
+        graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED if a_medias else fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,
+        text=fitz.PDF_REDACT_TEXT_NONE,
+    )
+    if a_medias:
+        _reponer_fondos(pagina, dibujos, zonas)
 
 
 def _centros(letras: list[_Letra], juntas: bool) -> list[fitz.Rect]:
@@ -358,19 +443,73 @@ def _centros(letras: list[_Letra], juntas: bool) -> list[fitz.Rect]:
     return [r for _, r in tiras]
 
 
-def _hay_trazo_a_medias(pagina: fitz.Page, zonas: list[fitz.Rect]) -> bool:
-    """Un dibujo que no sea un marco o un fondo (una firma, letras convertidas en
-    trazos) se quita entero aunque sobresalga. Las lineas de una tabla no."""
-    for d in pagina.get_drawings():
-        caja = d["rect"]
-        if not any(z.x0 < caja.x1 and z.x1 > caja.x0 and z.y0 < caja.y1 and z.y1 > caja.y0 for z in zonas):
+def _dentro(caja, zona) -> bool:
+    return zona[0] <= caja[0] and zona[1] <= caja[1] and zona[2] >= caja[2] and zona[3] >= caja[3]
+
+
+def _se_tocan(a, b) -> bool:
+    return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
+
+
+def _dibuja_en(dibujo: dict, zonas: list[fitz.Rect]) -> bool:
+    """Un trazo que pasa por la zona y sobresale (una firma, letras convertidas en
+    dibujo): hay que quitarlo entero. Las lineas de una tabla, los marcos y los
+    fondos cuyas esquinas quedan fuera no dicen nada de lo tachado."""
+    for z in zonas:
+        if not _se_tocan(dibujo["rect"], z) or _dentro(dibujo["rect"], z):
             continue
-        for i in d["items"]:
-            if i[0] == "c" or i[0] == "l" and min(abs(i[1].x - i[2].x), abs(i[1].y - i[2].y)) > 0.5:
-                return True
-            if i[0] == "qu" and not i[1].is_rectangular:
+        for i in dibujo["items"]:
+            if i[0] == "re" or i[0] == "qu" and i[1].is_rectangular:
+                continue
+            puntos = i[1:] if i[0] in ("c", "l") else (i[1].ul, i[1].ur, i[1].ll, i[1].lr)
+            xs, ys = [p.x for p in puntos], [p.y for p in puntos]
+            if i[0] == "l" and min(max(xs) - min(xs), max(ys) - min(ys)) <= 0.5:
+                continue
+            if _se_tocan((min(xs), min(ys), max(xs), max(ys)), z):
                 return True
     return False
+
+
+def _reponer_fondos(pagina: fitz.Page, antes: list[dict], zonas: list[fitz.Rect]) -> None:
+    """MuPDF quita todos los dibujos que toca la zona o ninguno. Los que no dicen
+    nada (fondos y lineas) se vuelven a poner debajo."""
+
+    def clave(d: dict):
+        return d["type"], tuple(round(v) for v in d["rect"]), str(d.get("fill")), str(d.get("color"))
+
+    quedan = Counter(clave(d) for d in pagina.get_drawings())
+    figura = pagina.new_shape()
+    hay = False
+    for d in antes:
+        if quedan[clave(d)] > 0:
+            quedan[clave(d)] -= 1
+            continue
+        if _dibuja_en(d, zonas) or any(_dentro(d["rect"], z) for z in zonas):
+            continue
+        for i in d["items"]:
+            if i[0] == "l":
+                figura.draw_line(i[1], i[2])
+            elif i[0] == "c":
+                figura.draw_bezier(*i[1:5])
+            elif i[0] == "re":
+                figura.draw_rect(i[1])
+            else:
+                figura.draw_quad(i[1])
+        figura.finish(
+            fill=d.get("fill"),
+            color=d.get("color"),
+            width=d.get("width") or 0,
+            dashes=d.get("dashes"),
+            even_odd=bool(d.get("even_odd")),
+            closePath=bool(d.get("closePath")),
+            lineCap=max(d.get("lineCap") or (0,)),
+            lineJoin=int(d.get("lineJoin") or 0),
+            fill_opacity=1 if d.get("fill_opacity") is None else d["fill_opacity"],
+            stroke_opacity=1 if d.get("stroke_opacity") is None else d["stroke_opacity"],
+        )
+        hay = True
+    if hay:
+        figura.commit(overlay=False)
 
 
 # --------------------------------------------------------------------------
@@ -382,22 +521,78 @@ _SOBRAN = (
     "/EmbeddedFiles", "/JavaScript", "/AlternatePresentations", "/Collection", "/Perms", "/DSS", "/SpiderInfo",
 )
 _DE_ESTRUCTURA = ("/Alt", "/ActualText", "/E", "/T")
+# Listas cuyas claves pone cada programa: ahi "/AA" puede ser una imagen.
+_CON_NOMBRES_LIBRES = (
+    "/XObject", "/Font", "/ExtGState", "/ColorSpace", "/Pattern", "/Shading", "/Properties", "/CharProcs",
+    "/Dests", "/RoleMap", "/ClassMap", "/Colorants", "/N", "/D", "/R",
+)
+# Cadenas que no son texto de nadie: letra de los campos, fechas, claves...
+_NO_ES_TEXTO = (
+    "/DA", "/ID", "/Registry", "/Ordering", "/CharSet", "/FontFamily", "/Panose", "/Lang", "/Lookup", "/CreationDate",
+    "/ModDate", "/M", "/LastModified", "/Cert", "/ByteRange", "/OutputConditionIdentifier", "/RegistryName", "/CheckSum",
+)
 
 
-def _limpiar(escritor: PdfWriter, cajas: dict[int, list[fitz.Rect]], palabras: list[Palabra]) -> None:
+def _limpiar(
+    escritor: PdfWriter, cajas: dict[int, list[fitz.Rect]], palabras: list[Palabra], originales: set[bytes]
+) -> None:
+    _dejar_solo_lo_dibujado(escritor, originales)
     _quitar_anotaciones(escritor, cajas, palabras)
-    for contenedor in _contenedores(escritor):
-        if isinstance(contenedor, DictionaryObject):
+    contenedores = list(_contenedores(escritor))
+    libres = {
+        id(c[k]) for c in contenedores if isinstance(c, DictionaryObject) for k in _CON_NOMBRES_LIBRES if k in c
+    }
+    for contenedor in contenedores:
+        if isinstance(contenedor, DictionaryObject) and id(contenedor) not in libres:
             for clave in _SOBRAN:
                 contenedor.pop(clave, None)
-            if "/S" in contenedor and ("/P" in contenedor or "/K" in contenedor):
-                for clave in _DE_ESTRUCTURA:
-                    contenedor.pop(clave, None)
-            elif "/MCID" in contenedor:
+            if "/S" in contenedor and ("/P" in contenedor or "/K" in contenedor) or "/MCID" in contenedor:
                 for clave in _DE_ESTRUCTURA:
                     contenedor.pop(clave, None)
         if palabras:
             _limpiar_cadenas(contenedor, palabras)
+    destinos = escritor.root_object["/Dests"] if "/Dests" in escritor.root_object else None
+    if palabras and isinstance(destinos, DictionaryObject):
+        for nombre in [n for n in destinos if _dice(n[1:], palabras)]:
+            destinos.pop(nombre)
+
+
+def _dejar_solo_lo_dibujado(escritor: PdfWriter, originales: set[bytes]) -> None:
+    """MuPDF deja una copia limpia en la pagina tachada, pero el original sigue en
+    el archivo si otra pagina lo tiene en su lista, aunque no lo dibuje."""
+    nodos = {}
+    for pagina in escritor.pages:
+        propios = None
+        for nodo in _cadena_de_padres(pagina):
+            if propios is None and "/Resources" in nodo:
+                propios = nodo.raw_get("/Resources")
+            if nodo is not pagina:
+                nodos[id(nodo)] = nodo
+        if "/Resources" not in pagina.keys() and propios is not None:
+            pagina[NameObject("/Resources")] = propios
+    for nodo in nodos.values():
+        nodo.pop("/Resources", None)
+    for pagina in escritor.pages:
+        if _podar_formas(pagina, _datos_pagina(pagina), set()):
+            continue
+        # No se sabe que usa esta pagina: vale si no tiene ninguno de los tachados.
+        if originales & _huellas_en(pagina):
+            raise _fallo()
+
+
+def _huellas_en(pagina: DictionaryObject) -> set[bytes]:
+    huellas, vistos = set(), set()
+    pendientes = [pagina["/Resources"]] if "/Resources" in pagina else []
+    while pendientes:
+        objeto = pendientes.pop()
+        objeto = objeto.get_object() if isinstance(objeto, IndirectObject) else objeto
+        if not isinstance(objeto, (DictionaryObject, ArrayObject)) or id(objeto) in vistos:
+            continue
+        vistos.add(id(objeto))
+        if isinstance(objeto, StreamObject):
+            huellas.add(_huella(objeto._data))
+        pendientes += list(objeto.values()) if isinstance(objeto, DictionaryObject) else list(objeto)
+    return huellas
 
 
 def _contenedores(escritor: PdfWriter):
@@ -417,15 +612,38 @@ def _cadena(valor) -> str | None:
     return None
 
 
+def _dice(texto: str, palabras: list[Palabra]) -> bool:
+    """Tambien si va codificada, como en una direccion (Juan%20P%C3%A9rez)."""
+    formas = {texto, unquote(texto).replace("+", " ")} if "%" in texto or "+" in texto else {texto}
+    return any(p.veces_en(f) for f in formas for p in palabras)
+
+
+def _textos(contenedor) -> list[tuple[object, str]]:
+    """Las cadenas que puede haber escrito una persona, con su clave."""
+    if isinstance(contenedor, ArrayObject):
+        # [/Indexed base maximo colores]: la paleta de una imagen.
+        if contenedor and contenedor[0] in ("/Indexed", "/I"):
+            return []
+        pares = enumerate(contenedor)
+    else:
+        pares = [(k, v) for k, v in contenedor.items() if k not in _NO_ES_TEXTO]
+    return [(k, t) for k, v in pares if (t := _cadena(v)) is not None]
+
+
 def _limpiar_cadenas(contenedor, palabras: list[Palabra]) -> None:
-    pares = list(contenedor.items() if isinstance(contenedor, DictionaryObject) else enumerate(contenedor))
-    for clave, valor in pares:
-        texto = _cadena(valor)
-        if texto is None or not any(p.esta_en(texto) for p in palabras):
+    for clave, texto in _textos(contenedor):
+        if not _dice(texto, palabras):
             continue
         for p in palabras:
             texto = p.quitar_de(texto)
+        if _dice(texto, palabras):
+            texto = ""
         contenedor[NameObject(clave) if isinstance(contenedor, DictionaryObject) else clave] = TextStringObject(texto)
+    if isinstance(contenedor, DictionaryObject):
+        # Un destino por su nombre.
+        for clave in ("/Dest", "/D"):
+            if isinstance(contenedor.get(clave), NameObject) and _dice(contenedor[clave][1:], palabras):
+                contenedor.pop(clave)
 
 
 def _lista(objeto, clave: str) -> ArrayObject:
@@ -443,14 +661,21 @@ def _cadena_de_padres(objeto: DictionaryObject) -> list[DictionaryObject]:
     return cadena
 
 
+def _oculta(anotacion: DictionaryObject) -> bool:
+    try:
+        return bool(int(anotacion["/F"]) & (2 | 32)) if "/F" in anotacion else False
+    except (TypeError, ValueError):
+        return False
+
+
 def _quitar_anotaciones(escritor: PdfWriter, cajas: dict[int, list[fitz.Rect]], palabras: list[Palabra]) -> None:
     """Campos, notas y enlaces que toca una zona o que dicen la palabra."""
 
     def dice(objeto) -> bool:
         if isinstance(objeto, ArrayObject):
             return any(dice(o.get_object()) for o in objeto)
-        texto = _cadena(objeto)
-        return texto is not None and any(p.esta_en(texto) for p in palabras)
+        texto = objeto[1:] if isinstance(objeto, NameObject) else _cadena(objeto)
+        return texto is not None and _dice(texto, palabras)
 
     def sobra(a: DictionaryObject, zonas: list[fitz.Rect]) -> bool:
         if a.get("/Subtype") == "/FileAttachment":
@@ -458,18 +683,23 @@ def _quitar_anotaciones(escritor: PdfWriter, cajas: dict[int, list[fitz.Rect]], 
         try:
             x0, y0, x1, y1 = (float(v) for v in a["/Rect"])
             r = fitz.Rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-            if any(z.x0 < r.x1 and z.x1 > r.x0 and z.y0 < r.y1 and z.y1 > r.y0 for z in zonas):
+            if any(_se_tocan(z, r) for z in zonas):
                 return True
         except Exception:  # noqa: BLE001
             pass
         if not palabras:
             return False
+        if _oculta(a):  # no se puede saber que ensena
+            return True
         accion = a["/A"] if "/A" in a else None
         valores = [a[c] for c in ("/Contents", "/RC") if c in a]
         if isinstance(accion, DictionaryObject) and "/URI" in accion:
             valores.append(accion["/URI"])
         if a.get("/Subtype") == "/Widget":
             valores += [c[k] for c in _cadena_de_padres(a) for k in ("/V", "/DV", "/RV") if k in c]
+            aspecto = a["/AP"]["/N"] if "/AP" in a and "/N" in a["/AP"] else None
+            if isinstance(aspecto, DictionaryObject) and not isinstance(aspecto, StreamObject):
+                valores += [NameObject(k) for k in aspecto]  # como se llama cada opcion
         return any(dice(v) for v in valores)
 
     todas = [
@@ -488,6 +718,16 @@ def _quitar_anotaciones(escritor: PdfWriter, cajas: dict[int, list[fitz.Rect]], 
             # En casillas y opciones, el campo dice cual estaba elegida.
             if a.get("/Subtype") == "/Widget" and len(cadena) > 1 and any(c.get("/FT") == "/Btn" for c in cadena):
                 grupos.add(id(cadena[1]))
+    # Si las otras partes de un campo estan ocultas, su valor ya no se ve en ningun
+    # sitio: se va con ellas.
+    hermanas: dict[int, list[DictionaryObject]] = {}
+    for _, lista, _ in todas:
+        for _, a in lista:
+            if a.get("/Subtype") == "/Widget" and "/Parent" in a:
+                hermanas.setdefault(id(a["/Parent"]), []).append(a)
+    for padre, partes in hermanas.items():
+        if any(id(a) in fuera for a in partes) and all(id(a) in fuera or _oculta(a) for a in partes):
+            grupos.add(padre)
     for _, lista, _ in todas:
         for _, a in lista:
             if "/Parent" in a and id(a["/Parent"]) in grupos:
@@ -505,6 +745,21 @@ def _quitar_anotaciones(escritor: PdfWriter, cajas: dict[int, list[fitz.Rect]], 
                     fuera.add(id(a))
                     cambio = True
 
+    # Las que no estan en ninguna pagina: nadie las ve, pero guardan su valor.
+    puestas = {id(a) for _, lista, _ in todas for _, a in lista}
+    quitadas = [a for _, lista, _ in todas for _, a in lista if id(a) in fuera]
+    for objeto in _contenedores(escritor):
+        if isinstance(objeto, DictionaryObject) and "/Subtype" in objeto and id(objeto) not in puestas:
+            if "/Rect" in objeto or objeto["/Subtype"] == "/Widget":
+                fuera.add(id(objeto))
+                quitadas.append(objeto)
+    if palabras:
+        for _, lista, _ in todas:
+            for _, a in lista:
+                if "/AP" in a and isinstance(a["/AP"], DictionaryObject):
+                    for clave in ("/D", "/R"):  # al pulsar y al pasar por encima
+                        a["/AP"].pop(clave, None)
+
     if fuera:
         for pagina, lista, _ in todas:
             if any(id(a) in fuera for _, a in lista):
@@ -515,10 +770,14 @@ def _quitar_anotaciones(escritor: PdfWriter, cajas: dict[int, list[fitz.Rect]], 
     if isinstance(formulario, DictionaryObject):
         formulario.pop("/CO", None)
         if fuera:
-            formulario[NameObject("/Fields")] = _podar_campos(_lista(formulario, "/Fields"), fuera, set())
+            formulario[NameObject("/Fields")] = _podar_campos(_lista(formulario, "/Fields"), fuera, set(), quitadas)
+    # Vaciar y no solo soltar: la estructura de accesibilidad o una accion pueden
+    # seguir apuntando a ellas.
+    for objeto in quitadas:
+        objeto.clear()
 
 
-def _podar_campos(campos: ArrayObject, fuera: set[int], vistos: set[int]) -> ArrayObject:
+def _podar_campos(campos: ArrayObject, fuera: set[int], vistos: set[int], quitadas: list) -> ArrayObject:
     quedan = ArrayObject()
     for ref in campos:
         campo = ref.get_object()
@@ -527,8 +786,9 @@ def _podar_campos(campos: ArrayObject, fuera: set[int], vistos: set[int]) -> Arr
         vistos.add(id(campo))
         hijos = _lista(campo, "/Kids")
         if hijos:
-            hijos = _podar_campos(hijos, fuera, vistos)
+            hijos = _podar_campos(hijos, fuera, vistos, quitadas)
             if not hijos:
+                quitadas.append(campo)
                 continue
             campo[NameObject("/Kids")] = hijos
         quedan.append(ref)
@@ -538,11 +798,14 @@ def _podar_campos(campos: ArrayObject, fuera: set[int], vistos: set[int]) -> Arr
 # --------------------------------------------------------------------------
 # Comprobar
 # --------------------------------------------------------------------------
-def _comprobar(final: bytes, cajas: dict[int, list[fitz.Rect]], palabras: list[Palabra]) -> None:
-    fallo = ArchivoInvalido(
+def _fallo() -> ArchivoInvalido:
+    return ArchivoInvalido(
         "No se pudo borrar del todo lo marcado, así que no se entrega el archivo. "
         "Marca una zona un poco más grande o convierte antes esas páginas a imagen."
     )
+
+
+def _comprobar(final: bytes, cajas: dict[int, list[fitz.Rect]], palabras: list[Palabra]) -> None:
     with fitz.open(stream=final, filetype="pdf") as doc:
         destapado, _ = _destapar(doc)
     with fitz.open(stream=destapado, filetype="pdf") as doc:
@@ -551,34 +814,43 @@ def _comprobar(final: bytes, cajas: dict[int, list[fitz.Rect]], palabras: list[P
                 continue
             pagina = doc[i]
             zonas = [(c * pagina.transformation_matrix).normalize() for c in cajas.get(i, [])]
-            if zonas and (_tapadas(pagina, zonas) or _imagen_con_restos(doc, pagina, zonas)):
-                raise fallo
-            if palabras:
-                letras = _letras(pagina)
-                if any(p.en_letras(letras) for p in palabras):
-                    raise fallo
+            letras = _letras(pagina)
+            if zonas and (_tapadas(pagina, zonas, letras) or _imagen_con_restos(doc, pagina, zonas)):
+                raise _fallo()
+            if any(p.en_letras(letras) for p in palabras):
+                raise _fallo()
     if palabras:
         for contenedor in _contenedores(PdfWriter(clone_from=PdfReader(io.BytesIO(final)))):
-            valores = contenedor.values() if isinstance(contenedor, DictionaryObject) else contenedor
-            for texto in filter(None, map(_cadena, valores)):
-                if any(p.esta_en(texto) for p in palabras):
-                    raise fallo
+            if any(_dice(texto, palabras) for _, texto in _textos(contenedor)):
+                raise _fallo()
 
 
 def _imagen_con_restos(doc: fitz.Document, pagina: fitz.Page, zonas: list[fitz.Rect]) -> bool:
     """Donde habia zona, cada imagen (y su transparencia) debe ser de un color."""
+    sueltas = None
     for info in pagina.get_image_info(xrefs=True):
         tocadas = [z & fitz.Rect(info["bbox"]) for z in zonas if z.intersects(info["bbox"])]
-        if not tocadas or not info["xref"]:
+        if not tocadas:
             continue
-        mascara = doc.xref_get_key(info["xref"], "SMask")
-        xrefs = [info["xref"], *([int(mascara[1].split()[0])] if mascara[0] == "xref" else [])]
         a_unidad = ~fitz.Matrix(info["transform"])
-        for xref in xrefs:
-            try:
-                pix = fitz.Pixmap(doc, xref)
-            except Exception:  # noqa: BLE001
-                return True  # no se puede mirar: no se puede asegurar
+        try:
+            if info["xref"]:
+                mascara = doc.xref_get_key(info["xref"], "SMask")
+                imagenes = [fitz.Pixmap(doc, info["xref"])]
+                if mascara[0] == "xref":
+                    imagenes.append(fitz.Pixmap(doc, int(mascara[1].split()[0])))
+            else:
+                # Sin numero: va dentro del dibujo, de una trama o de una mascara.
+                if sueltas is None:
+                    bloques = pagina.get_text("dict", flags=fitz.TEXT_PRESERVE_IMAGES)["blocks"]
+                    sueltas = {b["number"]: b for b in bloques if b["type"] == 1}
+                bloque = sueltas[info["number"]]
+                imagenes = [fitz.Pixmap(bloque["image"])]
+                if bloque.get("mask"):
+                    imagenes.append(fitz.Pixmap(bloque["mask"]))
+        except Exception:  # noqa: BLE001
+            return True  # no se puede mirar: no se puede asegurar
+        for pix in imagenes:
             # El borde de la zona puede partir un pixel.
             margen = 2 * max(info["bbox"][2] - info["bbox"][0], info["bbox"][3] - info["bbox"][1]) / min(pix.width, pix.height)
             for z in tocadas:

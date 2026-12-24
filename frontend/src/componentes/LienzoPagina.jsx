@@ -25,8 +25,13 @@ export default function LienzoPagina({ pagina, zonas, onCrear, onCambiar, onQuit
   }
 
   function empezar(e, tipo, zona) {
-    // Un segundo dedo o el boton derecho no dibujan.
-    if (e.button !== 0 || gesto.current) return
+    if (e.button !== 0) return
+    // Un segundo dedo es para ampliar o desplazar la pantalla: anula el trazo.
+    if (gesto.current) {
+      gesto.current = null
+      setBorrador(null)
+      return
+    }
     e.stopPropagation()
     if (zona?.fija) return
     gesto.current = { tipo, zona, desde: punto(e), puntero: e.pointerId }

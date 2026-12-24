@@ -210,7 +210,7 @@ class TestTacharZonas:
         p.insert_text((300, 110), "Importe", color=(1, 1, 1))
         r = pedir(doc.tobytes(), [[1, 55 / 600, 92 / 800, 100 / 600, 26 / 800]])
         pix = fitz.open(stream=r.content)[0].get_pixmap()
-        assert pix.pixel(500, 100)[2] > 120  # el fondo azul sigue
+        assert pix.pixel(500, 100)[0] < 120  # el fondo azul sigue
 
     def test_quita_campos_notas_y_enlaces_tocados(self, pedir):
         buf = io.BytesIO()
@@ -400,3 +400,293 @@ class TestComprobacionFinal:
         doc.new_page(width=600, height=800).insert_image(fitz.Rect(100, 100, 300, 300), stream=buf.getvalue())
         monkeypatch.setattr(tachar, "_borrar", lambda *a, **k: None)
         assert pedir(doc.tobytes(), [[1, 0.2, 0.15, 0.2, 0.1]]).status_code == 422
+
+
+# --------------------------------------------------------------------------
+# Lo que encontro la revision
+# --------------------------------------------------------------------------
+def _ruido(lado=120) -> bytes:
+    buf = io.BytesIO()
+    Image.effect_noise((lado, lado), 90).convert("RGB").save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _objeto(doc, texto: str, datos: bytes | None = None) -> int:
+    x = doc.get_new_xref()
+    doc.update_object(x, texto)
+    if datos is not None:
+        doc.update_stream(x, datos)
+    return x
+
+
+def _recurso(doc, xref_pagina: int, clave: str, valor: str) -> None:
+    tipo, recursos = doc.xref_get_key(xref_pagina, "Resources")
+    if tipo == "xref":
+        doc.xref_set_key(int(recursos.split()[0]), clave, valor)
+    else:
+        doc.xref_set_key(xref_pagina, f"Resources/{clave}", valor)
+
+
+def _formulario_reportlab(*campos) -> fitz.Document:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(600, 800))
+    for nombre, valor, y in campos:
+        c.acroForm.textfield(name=nombre, value=valor, x=72, y=y, width=200, height=20)
+    c.showPage()
+    c.save()
+    return fitz.open(stream=buf.getvalue())
+
+
+_ZONA_CAMPO = [1, 60 / 600, 175 / 800, 250 / 600, 40 / 800]  # sobre un campo en y=600
+
+
+class TestNoQuedaElOriginal:
+    @pytest.mark.parametrize("heredados", [False, True])
+    def test_recursos_compartidos(self, pedir, heredados):
+        interior = fitz.open()
+        q = interior.new_page(width=600, height=800)
+        q.insert_text((72, 100), "SECRETO")
+        doc = fitz.open()
+        p = doc.new_page(width=600, height=800)
+        p.show_pdf_page(p.rect, interior, 0)
+        p.insert_image(fitz.Rect(100, 300, 220, 420), stream=_ruido())
+        doc.new_page(width=600, height=800).insert_text((72, 100), "dos")
+        a, b = doc.page_xref(0), doc.page_xref(1)
+        recursos = doc.xref_get_key(a, "Resources")[1]
+        if heredados:
+            arbol = int(doc.xref_get_key(a, "Parent")[1].split()[0])
+            doc.xref_set_key(arbol, "Resources", recursos)
+            doc.xref_set_key(a, "Resources", "null")
+        doc.xref_set_key(b, "Resources", "null" if heredados else recursos)
+        datos = doc.tobytes()
+        original = fitz.Pixmap(doc, doc[0].get_images()[0][0]).samples
+        r = pedir(datos, [[1, 60 / 600, 80 / 800, 200 / 600, 30 / 800], [1, 110 / 600, 310 / 800, 90 / 600, 90 / 800]])
+        assert r.status_code == 200, r.text
+        assert b"SECRETO" not in _crudo(r.content)
+        fin = fitz.open(stream=r.content)
+        for x in range(1, fin.xref_length()):
+            if fin.xref_get_key(x, "Subtype")[1] == "/Image":
+                assert fitz.Pixmap(fin, x).samples != original
+
+    def test_formulario_en_la_lista_sin_dibujar(self, pedir):
+        doc = fitz.open(stream=_pdf("SECRETO visible"))
+        fuente = doc.xref_get_key(doc.page_xref(0), "Resources")[1]
+        x = _objeto(doc, f"<</Type/XObject/Subtype/Form/BBox[0 0 600 800]/Resources {fuente}>>", b"BT /helv 12 Tf 72 700 Td (SECRETO) Tj ET")
+        _recurso(doc, doc.page_xref(0), "XObject", f"<</Sobra {x} 0 R>>")
+        r = pedir(doc.tobytes(), palabras=["SECRETO"])
+        assert r.status_code == 200 and b"SECRETO" not in _crudo(r.content)
+
+    @pytest.mark.parametrize("por_palabra", [False, True])
+    def test_campo_al_que_apunta_la_estructura(self, pedir, por_palabra):
+        doc = _formulario_reportlab(("rfc", "SECRETO", 600), ("otro", "visible", 500))
+        campo = next(w.xref for w in doc[0].widgets() if w.field_name == "rfc")
+        obj = _objeto(doc, f"<</Type/OBJR/Obj {campo} 0 R>>")
+        raiz = _objeto(doc, "<</Type/StructTreeRoot>>")
+        elem = _objeto(doc, f"<</Type/StructElem/S/Form/P {raiz} 0 R/K {obj} 0 R>>")
+        doc.xref_set_key(raiz, "K", f"[{elem} 0 R]")
+        doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{raiz} 0 R")
+        r = pedir(doc.tobytes(), palabras=["SECRETO"]) if por_palabra else pedir(doc.tobytes(), [_ZONA_CAMPO])
+        assert r.status_code == 200, r.text
+        assert b"SECRETO" not in _crudo(r.content)
+        assert [w.field_value for w in fitz.open(stream=r.content)[0].widgets()] == ["visible"]
+
+    def test_campo_con_otra_parte_que_no_esta_en_ninguna_pagina(self, pedir):
+        doc = _formulario_reportlab(("rfc", "SECRETO", 600))
+        w = next(doc[0].widgets()).xref
+        padre = doc.get_new_xref()
+        oculta = _objeto(doc, f"<</Type/Annot/Subtype/Widget/F 2/Rect[0 0 9 9]/Parent {padre} 0 R>>")
+        doc.update_object(padre, f"<</FT/Tx/T(rfc)/V(SECRETO)/Kids[{w} 0 R {oculta} 0 R]>>")
+        for clave in ("T", "FT", "V"):
+            doc.xref_set_key(w, clave, "null")
+        doc.xref_set_key(w, "Parent", f"{padre} 0 R")
+        formulario = int(doc.xref_get_key(doc.pdf_catalog(), "AcroForm")[1].split()[0])
+        doc.xref_set_key(formulario, "Fields", f"[{padre} 0 R]")
+        r = pedir(doc.tobytes(), [_ZONA_CAMPO])
+        assert r.status_code == 200 and b"SECRETO" not in _crudo(r.content)
+
+    def test_campo_con_otra_parte_oculta_en_otra_pagina(self, pedir):
+        doc = _formulario_reportlab(("rfc", "SECRETO", 600))
+        otra = doc.new_page(width=600, height=800).xref
+        w = next(doc[0].widgets()).xref
+        padre = doc.get_new_xref()
+        oculta = _objeto(doc, f"<</Type/Annot/Subtype/Widget/F 2/Rect[0 0 9 9]/Parent {padre} 0 R>>")
+        doc.xref_set_key(otra, "Annots", f"[{oculta} 0 R]")
+        doc.update_object(padre, f"<</FT/Tx/T(rfc)/V(SECRETO)/Kids[{w} 0 R {oculta} 0 R]>>")
+        for clave in ("T", "FT", "V"):
+            doc.xref_set_key(w, clave, "null")
+        doc.xref_set_key(w, "Parent", f"{padre} 0 R")
+        formulario = int(doc.xref_get_key(doc.pdf_catalog(), "AcroForm")[1].split()[0])
+        doc.xref_set_key(formulario, "Fields", f"[{padre} 0 R]")
+        r = pedir(doc.tobytes(), [_ZONA_CAMPO])
+        assert r.status_code == 200 and b"SECRETO" not in _crudo(r.content)
+
+    def test_pagina_repetida_en_el_documento(self, pedir):
+        doc = fitz.open(stream=_pdf("SECRETO", paginas=2))
+        arbol = int(doc.xref_get_key(doc.page_xref(0), "Parent")[1].split()[0])
+        doc.xref_set_key(arbol, "Kids", f"[{doc.page_xref(0)} 0 R {doc.page_xref(0)} 0 R]")
+        datos = doc.tobytes()
+        textos = _textos(pedir(datos, [_zona(datos, "SECRETO")]).content)
+        assert "SECRETO" not in textos[0] and "SECRETO" in textos[1]
+
+    def test_imagen_dentro_de_una_trama(self, pedir):
+        doc = fitz.open()
+        p = doc.new_page(width=600, height=800)
+        img = p.insert_image(fitz.Rect(0, 0, 10, 10), stream=_ruido())
+        trama = _objeto(
+            doc,
+            f"<</Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 300 300]/XStep 300/YStep 300/Resources<</XObject<</I {img} 0 R>>>>>>",
+            b"q 300 0 0 300 0 0 cm /I Do Q",
+        )
+        _recurso(doc, p.xref, "Pattern", f"<</T {trama} 0 R>>")
+        doc.update_stream(p.get_contents()[0], b"/Pattern cs /T scn 0 300 300 300 re f")
+        r = pedir(doc.tobytes(), [[1, 0.1, 0.35, 0.2, 0.1]])
+        assert r.status_code == 422
+
+
+class TestLaPalabraEnLoQueNoSeVe:
+    @pytest.mark.parametrize("titulo", ["Contrato_Perez.docx", "Perez2024", "Caso PÉREZ"])
+    def test_pegada_a_guiones_bajos_o_cifras(self, pedir, titulo):
+        doc = fitz.open(stream=_pdf("Perez"))
+        doc.set_metadata({"title": titulo})
+        doc.set_toc([[1, titulo, 1]])
+        fin = fitz.open(stream=pedir(doc.tobytes(), palabras=["perez"]).content)
+        for texto in (fin.metadata["title"], fin.get_toc()[0][1]):
+            assert "perez" not in texto.lower() and "PÉREZ" not in texto
+
+    def test_avisa_de_las_que_quedan_dentro_de_otras_en_el_titulo(self, buscar):
+        doc = fitz.open(stream=_pdf("Perez"))
+        doc.set_metadata({"title": "Perezoso"})
+        assert buscar(doc.tobytes(), "perez")["dentro"] == 1
+
+    def test_enlace_codificado(self, pedir):
+        doc = fitz.open(stream=_pdf("Juan Pérez"))
+        doc[0].insert_link({"kind": fitz.LINK_URI, "from": fitz.Rect(300, 500, 400, 520), "uri": "https://ejemplo.com/Juan%20P%C3%A9rez"})
+        r = pedir(doc.tobytes(), palabras=["juan perez"])
+        assert r.status_code == 200 and b"%C3%A9rez" not in _crudo(r.content)
+
+    def test_comentario_del_contenido(self, pedir):
+        doc = fitz.open(stream=_pdf("(SECRETO) 50% de", paginas=2))
+        x = doc[1].get_contents()[0]
+        doc.update_stream(x, b"% hecho para SECRETO\nBT /helv 12 Tf 72 700 Td (sube 50% hoy) Tj ET")
+        r = pedir(doc.tobytes(), palabras=["SECRETO"])
+        assert r.status_code == 200 and b"SECRETO" not in _crudo(r.content)
+        assert "sube 50% hoy" in _textos(r.content)[1] and "50% de" in _textos(r.content)[0]
+
+    def test_opcion_y_destino_con_la_palabra_de_nombre(self, pedir):
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf, pagesize=(600, 800))
+        c.acroForm.radio(name="grupo", value="SECRETO", selected=True, x=72, y=600)
+        c.acroForm.radio(name="grupo", value="b", x=172, y=600)
+        c.drawString(72, 700, "SECRETO")
+        c.showPage()
+        c.save()
+        doc = fitz.open(stream=buf.getvalue())
+        doc.xref_set_key(doc.pdf_catalog(), "Dests", f"<</SECRETO [{doc.page_xref(0)} 0 R /Fit]>>")
+        r = pedir(doc.tobytes(), palabras=["SECRETO"])
+        assert r.status_code == 200 and b"SECRETO" not in _crudo(r.content)
+
+    def test_apariencias_que_no_se_ven(self, pedir):
+        doc = fitz.open(stream=_pdf("SECRETO"))
+        nota = doc[0].add_freetext_annot(fitz.Rect(100, 500, 300, 530), "SECRETO sello")
+        nota.set_flags(fitz.PDF_ANNOT_IS_HIDDEN)
+        nota.set_info(content="")
+        r = pedir(doc.tobytes(), palabras=["SECRETO"])
+        assert r.status_code == 200 and b"SECRETO" not in _crudo(r.content)
+
+
+class TestNoSePierdeLoDemas:
+    def test_tarjeta_de_esquinas_redondas(self, pedir):
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf, pagesize=(600, 800))
+        c.setFillColorRGB(0.1, 0.2, 0.6)
+        c.roundRect(50, 600, 400, 100, 12, stroke=0, fill=1)
+        c.setFillColorRGB(1, 1, 1)
+        c.drawString(80, 650, "SECRETO")
+        c.drawString(300, 650, "Total 1500")
+        c.showPage()
+        c.save()
+        r = pedir(buf.getvalue(), palabras=["SECRETO"])
+        assert fitz.open(stream=r.content)[0].get_pixmap().pixel(250, 150)[0] < 120
+
+    def test_firma_a_medias_sobre_un_fondo(self, pedir):
+        doc = fitz.open()
+        p = doc.new_page(width=600, height=800)
+        p.draw_rect(fitz.Rect(50, 90, 500, 200), fill=(0.1, 0.2, 0.6), color=None)
+        p.draw_bezier((100, 100), (150, 160), (250, 60), (380, 190), color=(1, 1, 1))
+        r = pedir(doc.tobytes(), [[1, 95 / 600, 95 / 800, 200 / 600, 100 / 800]])
+        fin = fitz.open(stream=r.content)[0]
+        assert not any(i[0] == "c" for d in fin.get_drawings() for i in d["items"])
+        assert fin.get_pixmap().pixel(450, 150)[0] < 120
+
+    def test_recursos_con_nombres_cortos(self, pedir):
+        doc = fitz.open(stream=_pdf("SECRETO", paginas=2))
+        x = _objeto(doc, "<</Type/XObject/Subtype/Form/BBox[0 0 600 800]>>", b"0 0 1 rg 100 100 200 200 re f")
+        _recurso(doc, doc.page_xref(1), "XObject", f"<</AA {x} 0 R>>")
+        doc.update_stream(doc[1].get_contents()[0], b"/AA Do")
+        datos = doc.tobytes()
+        r = pedir(datos, [_zona(datos, "SECRETO")])
+        assert fitz.open(stream=r.content)[1].get_pixmap().pixel(200, 642) == (0, 0, 255)
+
+    def test_texto_visible_que_parece_una_propiedad(self, pedir):
+        doc = fitz.open(stream=_pdf("SECRETO", "x"))
+        x = doc[0].get_contents()[0]
+        doc.update_stream(x, doc.xref_stream(x) + b"\nBT /helv 11 Tf 72 200 Td (Precio C/E (neto) 1500) Tj ET /Span <</E(oculto)>> BDC EMC")
+        datos = doc.tobytes()
+        r = pedir(datos, [_zona(datos, "SECRETO")])
+        assert "Precio C/E (neto) 1500" in _textos(r.content)[0]
+        assert b"oculto" not in _crudo(r.content)
+
+    def test_buscar_un_numero_no_toca_colores_ni_letras(self, pedir):
+        img = Image.effect_noise((60, 60), 90).convert("P", palette=Image.Palette.ADAPTIVE)
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        doc = _formulario_reportlab(("otro", "visible", 500))
+        doc[0].insert_image(fitz.Rect(100, 400, 300, 600), stream=buf.getvalue())
+        doc[0].insert_text((72, 100), "12 A 7")
+        antes = fitz.open(stream=doc.tobytes())[0].get_pixmap(clip=fitz.Rect(100, 400, 300, 600)).samples
+        r = pedir(doc.tobytes(), palabras=[{"texto": t, "dentro": True} for t in ("12", "A", "7")])
+        assert r.status_code == 200, r.text
+        fin = fitz.open(stream=r.content)
+        assert fin[0].get_pixmap(clip=fitz.Rect(100, 400, 300, 600)).samples == antes
+        assert "12 Tf" in next(b for b in [fin.xref_get_key(w.xref, "DA")[1] for w in fin[0].widgets()])
+
+
+class TestLetrasRaras:
+    def test_type3_con_matriz_uno(self, pedir, buscar):
+        doc = fitz.open()
+        p = doc.new_page(width=600, height=800)
+        letra = _objeto(doc, "<<>>", b"20 0 0 0 20 20 d1 0 0 18 18 re f")
+        cmap = _objeto(doc, "<<>>", b"begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <41> <0041> endbfchar endcmap")
+        f = _objeto(
+            doc,
+            f"<</Type/Font/Subtype/Type3/FontBBox[0 0 20 20]/FontMatrix[1 0 0 1 0 0]/CharProcs<</A {letra} 0 R>>/Encoding<</Type/Encoding/Differences[65/A]>>/FirstChar 65/LastChar 65/Widths[20]/Resources<<>>/ToUnicode {cmap} 0 R>>",
+        )
+        doc.xref_set_key(p.xref, "Resources", f"<</Font<</T {f} 0 R>>>>")
+        x = _objeto(doc, "<<>>", b"BT /T 1 Tf 100 500 Td (AAA) Tj ET")
+        doc.xref_set_key(p.xref, "Contents", f"{x} 0 R")
+        datos = doc.tobytes()
+        assert "AAA" in _textos(datos)[0]
+        r = pedir(datos, [[1, 99 / 600, 280 / 800, 62 / 600, 21 / 800]])
+        assert r.status_code == 200 and "A" not in _textos(r.content)[0]
+        r = pedir(datos, palabras=["AAA"])
+        assert r.status_code == 200 and "A" not in _textos(r.content)[0]
+
+    def test_texto_volteado(self, pedir):
+        doc = fitz.open(stream=_pdf("x"))
+        x = doc[0].get_contents()[0]
+        doc.update_stream(x, b"BT /helv 12 Tf 1 0 0 -1 72 500 Tm (SECRETO) Tj ET")
+        r = pedir(doc.tobytes(), palabras=["SECRETO"])
+        assert r.status_code == 200 and b"SECRETO" not in _crudo(r.content)
+
+
+class TestEntradasMaliciosas:
+    def test_entero_enorme(self, pedir):
+        assert pedir(_pdf("x"), [[1, int("9" * 400), 0, 1, 1]]).status_code == 400
+
+    def test_cadenas_sin_cerrar_no_se_eternizan(self):
+        import time
+
+        t = time.perf_counter()
+        tachar._sin_alternativo(b"<<" + b"/Alt(" * 200_000)
+        tachar._sin_alternativo(b"/Alt(" * 200_000)
+        assert time.perf_counter() - t < 5

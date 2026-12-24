@@ -49,6 +49,14 @@ describe('LienzoPagina', () => {
     expect(container.querySelector('.zona--borrador')).toBeNull()
   })
 
+  it('un segundo dedo (para ampliar o desplazar) anula el trazo', () => {
+    const { lienzo, onCrear } = montar()
+    fireEvent.pointerDown(lienzo, { clientX: 120, clientY: 140, button: 0, pointerId: 1 })
+    fireEvent.pointerDown(lienzo, { clientX: 220, clientY: 340, button: 0, pointerId: 2 })
+    fireEvent.pointerUp(lienzo, { clientX: 200, clientY: 300, pointerId: 1 })
+    expect(onCrear).not.toHaveBeenCalled()
+  })
+
   it('una zona se mueve arrastrándola, sin salirse', () => {
     const { container, onCambiar, onCrear } = montar([{ id: 7, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }])
     arrastrar(container.querySelector('.zona'), [130, 160], [930, 200])
