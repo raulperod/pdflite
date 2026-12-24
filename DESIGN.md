@@ -237,7 +237,7 @@ Pila vertical de tres zonas a todo el ancho: placa (58px de alto mínimo, márge
 
 El banco es una rejilla de dos columnas: área de trabajo flexible a la izquierda y columna de albaranes de 340px a la derecha, separadas 36px; márgenes de 40px arriba, 32px a los lados y 48px abajo. Los formularios se apilan con 20px; los campos se reparten en columnas automáticas de 220px mínimo. Las hojas de página son de 104px con su número debajo y la parte encima.
 
-Adaptación: entre 1181 y 1620px la franja compacta baja el cuarto panel a una segunda línea; por debajo de 1180px el tablero pasa a dos columnas y los albaranes bajan bajo el trabajo; por debajo de 700px la placa se parte en líneas con el buscador a todo el ancho, el tablero va en una columna sin listones (siluetas de 72px, grandes de 96px), la franja compacta se desplaza en horizontal manteniendo el hueco a la vista y los márgenes laterales bajan a 16px.
+Adaptación: entre 1181 y 1680px la franja compacta baja el cuarto panel a una segunda línea; por debajo de 1180px el tablero pasa a dos columnas y los albaranes bajan bajo el trabajo; por debajo de 700px la placa se parte en líneas con el buscador a todo el ancho, el tablero va en una columna sin listones (siluetas de 72px, grandes de 96px), la franja compacta se desplaza en horizontal manteniendo el hueco a la vista y los márgenes laterales bajan a 16px.
 
 ## Elevation & Depth
 

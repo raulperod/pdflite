@@ -96,8 +96,8 @@
 }
 
 /* En un portatil el cuarto panel no cabe en la franja: empieza la segunda linea */
-@media (min-width: 1181px) and (max-width: 1620px) {
-  .tablero--compacto .panel:nth-child(4) { border-left: 0; padding-left: 0; }
+@media (min-width: 1181px) and (max-width: 1680px) {
+  .tablero--compacto .panel:nth-child(4) { flex: 0 0 100%; border-left: 0; padding-left: 0; }
   .tablero--compacto .panel:nth-child(4) .panel__nombre { left: 0; }
 }
 
