@@ -65,7 +65,7 @@ async function pedir(url: string, opciones?: RequestInit) {
     // siempre sirve por https; en la oficina se entra por http.
     const { protocol, hostname } = window.location
     if (protocol === 'https:' && !esDireccionLocal(hostname)) {
-      // App.jsx lo escucha y ofrece volver a entrar (instalada, no hay boton de recargar).
+      // App.tsx lo escucha y ofrece volver a entrar (instalada, no hay boton de recargar).
       window.dispatchEvent(new Event('pdflite:sesion'))
       throw new Error('Tu sesión ha caducado o se perdió la conexión. Pulsa «Volver a entrar», arriba.')
     }

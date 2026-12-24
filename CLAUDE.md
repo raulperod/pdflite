@@ -40,6 +40,9 @@ Lo que se sube lo ve cualquiera y queda en el historial. Revisa el diff antes de
   tamaño.
 - La Pi instala desde `backend/requirements.lock`. Al cambiar `requirements.txt` hay que
   regenerarlo con el comando que trae en su cabecera.
+- En la interfaz, los controles salen de `frontend/src/ui` y los colores de
+  `estilos/variables.css`; `coherencia.test.ts` lo exige. Si una pieza no llega, se le añade una
+  variante y se enseña en el catálogo.
 
 ## Despliegue
 

@@ -3,4 +3,3 @@
 .control--color::-webkit-color-swatch-wrapper { padding: 0; }
 .control--color::-webkit-color-swatch { border: 0; }
 .control--color::-moz-color-swatch { border: 0; }
-.control-color__valor { font: 700 18px var(--cond); text-transform: uppercase; letter-spacing: .04em; }

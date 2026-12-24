@@ -3,14 +3,8 @@
 .boton-icono--borde { border: 1.5px solid var(--tinta-2); color: var(--tinta); }
 .boton-icono--borde:hover:not(:disabled) { background: var(--tinta); color: var(--trazo); }
 .boton-icono--borde .icono { width: 18px; height: 18px; }
-.mover { display: inline-flex; gap: 2px; }
-.mover button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: transparent; border: 1.5px solid var(--tinta-2); color: var(--tinta); }
-.mover button:hover:not(:disabled) { background: var(--tinta); color: var(--trazo); }
 .mover button:disabled { visibility: hidden; }
-.mover { gap: 6px; }
-.mover .icono { width: 18px; height: 18px; }
-.ficha-archivo__quitar, .ficha-imagen__quitar { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; color: var(--tinta-2); }
-.ficha-archivo__quitar:hover, .ficha-imagen__quitar:hover { color: var(--corte); }
+.mover { display: inline-flex; gap: 6px; }
 .ampliar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; padding: 0; background: var(--hoja); border: 1.5px solid var(--tinta-2); color: var(--tinta); }
 .ampliar .icono { width: 18px; height: 18px; fill: currentColor; }
 .ampliar:hover { background: var(--tinta); color: var(--trazo); border-color: var(--tinta); }

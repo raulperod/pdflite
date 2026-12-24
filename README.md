@@ -86,14 +86,15 @@ Si la versión nueva no responde, vuelve sola a la anterior.
 ## Cómo funciona
 
 - **Backend:** Python y FastAPI, con `pypdf`, `PyMuPDF`, `Pillow`, `img2pdf` y `reportlab`.
-- **Interfaz:** React y Vite. En producción la sirve el mismo backend.
+- **Interfaz:** React, TypeScript y Vite. En producción la sirve el mismo backend.
 - **Un proceso por trabajo:** cada PDF se procesa en su propio proceso, por turnos y
   con tiempo límite. Si un archivo lo tumba, los demás trabajos siguen.
 
 ```
 backend/app/        API: rutas, servicios (uno por herramienta) y utilidades
 backend/tests/      Pruebas del backend
-frontend/src/       Interfaz: vistas, componentes y lógica
+frontend/src/       Interfaz: vistas (una por herramienta), componentes y lógica
+frontend/src/ui/    Ui-kit: botones, campos, avisos… con los que se monta todo
 despliegue/         Instalación en una Raspberry Pi
 iniciar.ps1 / .sh   Arranque en un equipo local
 ```
@@ -197,9 +198,13 @@ cd backend
 ```powershell
 cd frontend
 npm test
+npm run tipos
 ```
 
-GitHub Actions ejecuta las dos en cada *push* y *pull request*. El despliegue se
+El ui-kit se ve entero en `/catalogo.html` con `npm run dev`. Solo existe en
+desarrollo. Cómo ampliarlo está en [`DESIGN.md`](DESIGN.md#ui-kit).
+
+GitHub Actions ejecuta las pruebas y comprueba los tipos en cada *push* y *pull request*. El despliegue se
 ensaya aparte, en un contenedor con systemd:
 [`ensayo.sh`](despliegue/raspberry/pruebas/ensayo.sh).
 

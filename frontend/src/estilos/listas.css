@@ -14,7 +14,7 @@
 .albaran__archivo { font-weight: 600; overflow-wrap: anywhere; }
 .albaran__datos { grid-column: 1; font-size: 15px; color: var(--tinta-2); }
 .albaran__acciones { grid-row: 1 / span 2; grid-column: 2; align-self: center; display: flex; flex-direction: column; align-items: flex-end; }
-.albaran__descargar { min-height: 44px; background: none; border: 0; padding: 4px 0; font: 600 16px var(--texto); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.boton-enlace { min-height: 44px; background: none; border: 0; padding: 4px 0; font: 600 16px var(--texto); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
 .seguir { grid-column: 1 / -1; }
 .seguir__lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
 .seguir__destino { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--banco-borde); background: var(--hoja); color: var(--tinta); font: 600 16px var(--texto); text-align: left; }
@@ -31,6 +31,6 @@
   /* El nombre ocupa la fila; descargar y mover, debajo */
   .lista-archivos .reordenable__item { flex-wrap: wrap; row-gap: 4px; }
   .lista-archivos .ficha-archivo { flex: 1 0 100%; flex-wrap: wrap; row-gap: 0; }
-  .lista-archivos .ficha-archivo .albaran__descargar { order: 3; flex: 0 0 calc(100% - 54px); margin-left: 54px; text-align: left; }
+  .lista-archivos .ficha-archivo .boton-enlace { order: 3; flex: 0 0 calc(100% - 54px); margin-left: 54px; text-align: left; }
   .lista-archivos .mover { margin-left: auto; }
 }

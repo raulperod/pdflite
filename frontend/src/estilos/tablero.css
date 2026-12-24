@@ -50,7 +50,7 @@
 .herr--fuera .herr__nombre { color: var(--trazo); }
 .contorno__aviso { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font: 700 13px var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--trazo); }
 /* Compacto: con una herramienta en el banco, el tablero se vuelve franja */
-.tablero--compacto { padding-top: 16px; padding-bottom: 14px; grid-template-columns: auto auto auto auto; justify-content: start; gap: 0 4px; }
+.tablero--compacto { display: flex; flex-wrap: wrap; gap: 14px 4px; padding-top: 16px; padding-bottom: 14px; }
 .tablero--compacto .panel { padding: 24px 16px 0; }
 .tablero--compacto .panel:first-child { padding-left: 0; }
 .tablero--compacto .colgadas { gap: 8px; flex-wrap: nowrap; }
@@ -95,11 +95,16 @@
   .tablero.tablero--resumido .panel--diario .colgadas { grid-template-columns: repeat(3, max-content); }
 }
 
+/* En un portatil el cuarto panel no cabe en la franja: empieza la segunda linea */
+@media (min-width: 1181px) and (max-width: 1620px) {
+  .tablero--compacto .panel:nth-child(4) { border-left: 0; padding-left: 0; }
+  .tablero--compacto .panel:nth-child(4) .panel__nombre { left: 0; }
+}
+
 @media (max-width: 1180px) {
   .tablero { grid-template-columns: minmax(480px, 1fr) 1fr; row-gap: 26px; }
   .panel:nth-child(3) { border-left: 0; padding-left: 0; }
   .panel:nth-child(3) .panel__nombre { left: 0; }
-  .tablero--compacto { grid-template-columns: none; display: flex; flex-wrap: wrap; }
 }
 
 @media (max-width: 700px) {

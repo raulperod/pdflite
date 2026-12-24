@@ -4,9 +4,9 @@
 .boton-tablero .icono { width: 18px; height: 18px; fill: currentColor; }
 .boton { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 0 20px; border: 2px solid var(--tinta); background: transparent; color: var(--tinta); font: 600 17px var(--texto); transition: background .15s, color .15s; }
 .boton--primario { background: var(--trazo); }
-.boton--primario:hover:not(:disabled), .boton--secundario:hover:not(:disabled) { background: var(--tinta); color: var(--trazo); }
-.boton--primario:disabled { background: transparent; border-color: var(--apagado-borde); color: var(--apagado); }
 .boton--secundario { background: var(--hoja); }
+.boton--primario:hover:not(:disabled), .boton--secundario:hover:not(:disabled) { background: var(--tinta); color: var(--trazo); }
+.boton--primario:disabled, .boton--secundario:disabled { background: transparent; border-color: var(--apagado-borde); color: var(--apagado); }
 .boton--texto { border-color: transparent; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; padding: 0 8px; }
 .boton--texto:disabled { color: var(--apagado); }
 .boton--ancho { width: 100%; min-height: 54px; font-size: 19px; font-weight: 700; }

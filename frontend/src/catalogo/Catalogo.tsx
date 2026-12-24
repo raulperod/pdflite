@@ -45,6 +45,7 @@ export default function Catalogo() {
         <Boton variante="primario">Primario</Boton>
         <Boton>Secundario</Boton>
         <Boton variante="texto">Texto</Boton>
+        <Boton variante="enlace">Enlace</Boton>
         <Boton variante="colgar">Cerrar</Boton>
         <Boton variante="primario" icono="ui-descargar">Con icono</Boton>
         <Boton variante="primario" disabled>Primario</Boton>

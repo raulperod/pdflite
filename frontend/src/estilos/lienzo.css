@@ -12,6 +12,7 @@
 .tachar__paginas { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
 .tachar__paginas .control { width: 104px; }
 .tachar__marcas { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; }
+.tachar__buscar { display: flex; flex-direction: column; gap: 6px; }
 .tachar__marcas > * { width: 100%; }
 .tachar__marcas .interruptor { display: flex; margin-top: 0; }
 .tachar__palabras, .tachar__lista { list-style: none; margin: 0; padding: 0; }
@@ -58,7 +59,7 @@
 .crear-firma form { display: flex; flex-direction: column; gap: 18px; padding: 24px; }
 .crear-firma h2 { margin: 0; font: 700 30px var(--cond); text-transform: uppercase; }
 .crear-firma__lienzo { display: block; width: 100%; height: 220px; background: var(--hoja); border: 2px solid var(--tinta); cursor: crosshair; touch-action: none; }
-.crear-firma__nombre { min-height: 72px; font: 34px "Segoe Script", "Snell Roundhand", "Brush Script MT", "Dancing Script", "Apple Chancery", cursive; }
+.crear-firma__nombre { min-height: 72px; color: var(--tinta-firma); font: 34px "Segoe Script", "Snell Roundhand", "Brush Script MT", "Dancing Script", "Apple Chancery", cursive; }
 .crear-firma__foto { display: block; max-width: 100%; max-height: 180px; margin-top: 12px; padding: 12px; background: var(--hoja); border: 1px solid var(--banco-borde); }
 .crear-firma__pie { display: flex; flex-wrap: wrap; gap: 12px; }
 
