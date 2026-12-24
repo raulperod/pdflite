@@ -5,7 +5,6 @@ páginas). Ejemplos: "{n}", "{n}/{total}", "Página {n} de {total}".
 """
 
 import io
-from functools import partial
 
 from reportlab.pdfgen import canvas
 
@@ -37,7 +36,8 @@ def agregar_numeros_pagina(
     lector = abrir_lector(datos, ajustes, contrasena=contrasena)
     total = len(lector.pages)
 
-    def dibujar(texto: str, ancho: float, alto: float) -> bytes:
+    def dibujar(indice: int, ancho: float, alto: float) -> bytes:
+        texto = _formatear(formato, inicio + indice, inicio + total - 1)
         buffer = io.BytesIO()
         lienzo = canvas.Canvas(buffer, pagesize=(ancho, alto))
         lienzo.setFont("Helvetica", tamano_fuente)
@@ -50,7 +50,5 @@ def agregar_numeros_pagina(
         return buffer.getvalue()
 
     escritor = copiar_documento(lector)
-    for i, pagina in enumerate(escritor.pages):
-        estampar(pagina, partial(dibujar, _formatear(formato, inicio + i, inicio + total - 1)))
-
+    estampar(escritor, dibujar)
     return escribir_a_bytes(escritor)

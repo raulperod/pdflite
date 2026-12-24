@@ -6,12 +6,23 @@ y la forma de copiar paginas sin perder marcadores, campos ni titulo.
 """
 
 import io
+import re
+from collections import Counter
 from typing import Callable
 
 import fitz
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from pypdf.errors import PdfReadError
-from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject, NullObject, TextStringObject
+from pypdf.generic import (
+    ArrayObject,
+    DictionaryObject,
+    IndirectObject,
+    NameObject,
+    NullObject,
+    RectangleObject,
+    StreamObject,
+    TextStringObject,
+)
 
 from ..config import Ajustes
 from .errores import ArchivoInvalido, ContrasenaIncorrecta, PDFCifrado
@@ -94,6 +105,7 @@ _METADATOS = ("/Title", "/Author", "/Subject", "/Keywords")
 
 def copiar_documento(lector: PdfReader) -> PdfWriter:
     """Copia completa: paginas, marcadores, campos, enlaces y metadatos."""
+    lector = _sin_repetidas(lector)
     try:
         return PdfWriter(clone_from=lector)
     except Exception:  # noqa: BLE001
@@ -108,11 +120,17 @@ def componer(partes: list[tuple[PdfReader, list[int] | None, int | None]]) -> Pd
     Cada parte es (lector, indices, posicion): `indices` None son todas las
     paginas y `posicion` None es al final. Los metadatos son los del primero.
     """
+    partes = [(_sin_repetidas(lector), indices, posicion) for lector, indices, posicion in partes]
     try:
         escritor = PdfWriter()
         for lector, indices, posicion in partes:
             _separar_campos(escritor, lector)
             escritor.merge(posicion, lector, pages=indices)
+        # Otra copia del formulario, con los valores de todas las paginas del
+        # original: ya no describe este documento.
+        formulario = escritor.root_object.get("/AcroForm")
+        if formulario is not None:
+            formulario.get_object().pop("/XFA", None)
     except Exception:  # noqa: BLE001
         escritor = _solo_paginas(partes)
 
@@ -133,6 +151,58 @@ def _solo_paginas(partes) -> PdfWriter:
             else:
                 escritor.insert_page(lector.pages[i], posicion + n)
     return escritor
+
+
+def _sin_repetidas(lector: PdfReader) -> PdfReader:
+    """Hay PDF que ponen la misma pagina en varios sitios. Cada una pasa a ser
+    la suya, para poder girar o copiar una sin tocar las otras."""
+    refs = [p.indirect_reference.idnum for p in lector.pages if p.indirect_reference is not None]
+    if len(set(refs)) == len(refs):
+        return lector
+    try:
+        escritor = PdfWriter(clone_from=lector)
+        vistas: set[int] = set()
+
+        def recorrer(nodo: DictionaryObject) -> None:
+            hijos = _lista(nodo, "/Kids")
+            for i, ref in enumerate(hijos):
+                hijo = ref.get_object()
+                if "/Kids" in hijo:
+                    recorrer(hijo)
+                elif ref.idnum in vistas:
+                    hijos[i] = _duplicar_pagina(escritor, hijo)
+                else:
+                    vistas.add(ref.idnum)
+
+        recorrer(escritor.root_object["/Pages"])
+        return PdfReader(io.BytesIO(escribir_a_bytes(escritor)))
+    except Exception:  # noqa: BLE001
+        return lector
+
+
+def _duplicar_pagina(escritor: PdfWriter, pagina: DictionaryObject) -> IndirectObject:
+    def copia(objeto: DictionaryObject) -> DictionaryObject:
+        return DictionaryObject({NameObject(k): objeto.raw_get(k) for k in objeto})
+
+    nueva = copia(pagina)
+    ref_nueva = escritor._add_object(nueva)
+    anotaciones = ArrayObject()
+    for ref in _lista(pagina, "/Annots"):
+        original = ref.get_object()
+        if not isinstance(original, DictionaryObject):
+            continue
+        anotacion = copia(original)
+        anotacion[NameObject("/P")] = ref_nueva
+        ref_anotacion = escritor._add_object(anotacion)
+        anotaciones.append(ref_anotacion)
+        # Una casilla mas del mismo campo.
+        if "/Parent" in original and isinstance(original["/Parent"], DictionaryObject):
+            _lista(original["/Parent"], "/Kids").append(ref_anotacion)
+        elif "/T" in original and original.get("/Subtype") == "/Widget" and "/AcroForm" in escritor.root_object:
+            _lista(escritor.root_object["/AcroForm"], "/Fields").append(ref_anotacion)
+    if "/Annots" in pagina:
+        nueva[NameObject("/Annots")] = anotaciones
+    return ref_nueva
 
 
 def _campos(raiz) -> list[DictionaryObject]:
@@ -164,15 +234,23 @@ def _separar_campos(escritor: PdfWriter, lector: PdfReader) -> None:
 
 def escribir_sin_restos(escritor: PdfWriter) -> bytes:
     """Como escribir_a_bytes, para cuando se quitaron paginas: su contenido no
-    debe seguir dentro del archivo porque otra pagina la enlace o comparta un
-    campo con ella."""
+    debe seguir dentro del archivo porque otra pagina la enlace, comparta un
+    campo con ella o use la misma lista de imagenes."""
     paginas = {p.indirect_reference.idnum for p in escritor.pages}
-    visibles = set()
+    anotaciones, campos = set(), set()
     for pagina in escritor.pages:
-        anotaciones = pagina.get("/Annots")
-        anotaciones = anotaciones.get_object() if anotaciones is not None else None
-        if isinstance(anotaciones, ArrayObject):
-            visibles |= {a.idnum for a in anotaciones if isinstance(a, IndirectObject)}
+        for ref in _lista(pagina, "/Annots"):
+            if isinstance(ref, IndirectObject):
+                anotaciones.add(ref.idnum)
+            # Los campos de los que cuelga lo que se ve.
+            campo = ref.get_object()
+            while isinstance(campo, DictionaryObject) and "/Parent" in campo:
+                padre = campo.raw_get("/Parent")
+                if not isinstance(padre, IndirectObject) or padre.idnum in campos:
+                    break
+                campos.add(padre.idnum)
+                campo = padre.get_object()
+        _podar_formas(pagina, _datos_pagina(pagina), set())
 
     def sobra(valor) -> bool:
         if not isinstance(valor, IndirectObject):
@@ -180,9 +258,16 @@ def escribir_sin_restos(escritor: PdfWriter) -> bytes:
         objeto = valor.get_object()
         if not isinstance(objeto, DictionaryObject):
             return False
-        return (objeto.get("/Type") == "/Page" and valor.idnum not in paginas) or (
-            objeto.get("/Subtype") == "/Widget" and valor.idnum not in visibles
+        if "/Subtype" in objeto:
+            return ("/Rect" in objeto or objeto["/Subtype"] == "/Widget") and valor.idnum not in anotaciones
+        if "/Kids" in objeto:  # un campo con partes; las demas listas no llevan /T
+            return "/T" in objeto and valor.idnum not in campos
+        # Hay paginas a las que les falta el /Type.
+        tipo = objeto["/Type"] if "/Type" in objeto else None
+        es_pagina = tipo == "/Page" or tipo is None and (
+            "/MediaBox" in objeto or ("/Contents" in objeto and "/Parent" in objeto)
         )
+        return es_pagina and valor.idnum not in paginas
 
     pendientes = [o for o in escritor._objects if o is not None]
     while pendientes:
@@ -200,27 +285,145 @@ def escribir_sin_restos(escritor: PdfWriter) -> bytes:
                 elif isinstance(valor, (DictionaryObject, ArrayObject)):
                     pendientes.append(valor)
 
-    # Lo que ya nadie usa, fuera.
+    # Lo que ya nadie usa, fuera. Con 3 ademas busca objetos iguales, y su
+    # tiempo crece con el cuadrado de los objetos.
     with fitz.open(stream=escribir_a_bytes(escritor), filetype="pdf") as doc:
-        return doc.tobytes(garbage=3)
+        return doc.tobytes(garbage=2)
+
+
+def _lista(objeto: DictionaryObject, clave: str) -> ArrayObject:
+    lista = objeto.get(clave)
+    lista = lista.get_object() if lista is not None else None
+    return lista if isinstance(lista, ArrayObject) else ArrayObject()
+
+
+def _datos_pagina(pagina: PageObject) -> bytes | None:
+    try:
+        contenido = pagina.get_contents()
+        return contenido.get_data() if contenido is not None else b""
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _podar_formas(duenio: DictionaryObject, datos: bytes | None, vistos: set[int]) -> None:
+    """Deja en los recursos de `duenio` solo las imagenes y formas que usa
+    `datos`. Muchos programas ponen las de todas las paginas en una sola lista.
+    Ante la duda no quita nada: perder una imagen es peor."""
+    recursos = duenio.get("/Resources")
+    recursos = recursos.get_object() if recursos is not None else None
+    formas = recursos.get("/XObject") if isinstance(recursos, DictionaryObject) else None
+    formas = formas.get_object() if formas is not None else None
+    if datos is None or not isinstance(formas, DictionaryObject) or not formas:
+        return
+    # Letras y tramas dibujadas que toman prestados los recursos de la pagina.
+    for clave in ("/Font", "/Pattern"):
+        grupo = recursos.get(clave)
+        grupo = grupo.get_object() if grupo is not None else None
+        for ref in grupo.values() if isinstance(grupo, DictionaryObject) else ():
+            otro = ref.get_object()
+            if isinstance(otro, DictionaryObject) and "/Resources" not in otro and (
+                otro.get("/Subtype") == "/Type3" or otro.get("/PatternType") == 1
+            ):
+                return
+
+    usadas: dict[str, object] = {}
+    pendientes = [datos]
+    while pendientes:
+        nombres = {NameObject.unnumber(n) for n in _NOMBRE.findall(pendientes.pop())}
+        for clave in formas:
+            if clave in usadas or not any(clave.encode(c, "replace") in nombres for c in NameObject.CHARSETS):
+                continue
+            usadas[clave] = ref = formas.raw_get(clave)
+            forma = ref.get_object()
+            if not isinstance(forma, StreamObject) or forma.get("/Subtype") != "/Form":
+                continue
+            try:
+                interior = forma.get_data()
+            except Exception:  # noqa: BLE001
+                return
+            if "/Resources" not in forma:
+                pendientes.append(interior)
+            elif not isinstance(ref, IndirectObject) or ref.idnum not in vistos:
+                if isinstance(ref, IndirectObject):
+                    vistos.add(ref.idnum)
+                _podar_formas(forma, interior, vistos)
+
+    if len(usadas) < len(formas):
+        propios = DictionaryObject({NameObject(k): recursos.raw_get(k) for k in recursos})
+        propios[NameObject("/XObject")] = DictionaryObject({NameObject(k): v for k, v in usadas.items()})
+        duenio[NameObject("/Resources")] = propios
+
+
+_NOMBRE = re.compile(rb"/[^\x00\t\n\f\r ()<>\[\]{}/%]*")
 
 
 # --------------------------------------------------------------------------
 # Dibujar encima
 # --------------------------------------------------------------------------
-def estampar(pagina: PageObject, dibujar: Callable[[float, float], bytes]) -> None:
-    """Pone encima de `pagina` (ya en su escritor) lo que haga
-    `dibujar(ancho, alto)`, que recibe las medidas de la hoja como se ve: con su
-    giro y su recorte. Devuelve un PDF de una pagina de ese tamano."""
-    caja = pagina.cropbox
-    ancho, alto = float(caja.width), float(caja.height)
-    giro = pagina.rotation % 360
-    capa = PdfReader(io.BytesIO(dibujar(*((alto, ancho) if giro in (90, 270) else (ancho, alto))))).pages[0]
-    # De la hoja como se ve a las coordenadas de la pagina sin girar.
-    a, b, c, d, x, y = {
-        90: (0, 1, -1, 0, ancho, 0),
-        180: (-1, 0, 0, -1, ancho, alto),
-        270: (0, -1, 1, 0, 0, alto),
-    }.get(giro, (1, 0, 0, 1, 0, 0))
-    matriz = Transformation((a, b, c, d, x + float(caja.left), y + float(caja.bottom)))
-    pagina.merge_transformed_page(capa, matriz, over=True)
+def estampar(escritor: PdfWriter, dibujar: Callable[[int, float, float], bytes]) -> None:
+    """Pone encima de cada pagina lo que haga `dibujar(indice, ancho, alto)`,
+    que recibe las medidas de la hoja como se ve: con su giro y su recorte.
+    Devuelve un PDF de una pagina de ese tamano."""
+    _separar_contenidos(escritor)
+    for i, pagina in enumerate(escritor.pages):
+        izquierda, abajo, derecha, arriba = _hoja_visible(pagina)
+        ancho, alto = derecha - izquierda, arriba - abajo
+        try:
+            giro = int(pagina.rotation) % 360
+        except (TypeError, ValueError):
+            giro = 0
+        visto = (alto, ancho) if giro in (90, 270) else (ancho, alto)
+        capa = PdfReader(io.BytesIO(dibujar(i, *visto))).pages[0]
+        # De la hoja como se ve a las coordenadas de la pagina sin girar.
+        a, b, c, d, x, y = {
+            90: (0, 1, -1, 0, ancho, 0),
+            180: (-1, 0, 0, -1, ancho, alto),
+            270: (0, -1, 1, 0, 0, alto),
+        }.get(giro, (1, 0, 0, 1, 0, 0))
+        pagina.merge_transformed_page(capa, Transformation((a, b, c, d, x + izquierda, y + abajo)), over=True)
+
+
+def _hoja_visible(pagina: PageObject) -> tuple[float, float, float, float]:
+    """(izquierda, abajo, derecha, arriba) de lo que ensenan los visores: el
+    recorte, sin lo que se salga de la hoja."""
+
+    def leer(nombre: str):
+        try:
+            x1, y1, x2, y2 = (float(n) for n in getattr(pagina, nombre))
+        except Exception:  # noqa: BLE001
+            return None
+        caja = min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)
+        return caja if caja[2] > caja[0] and caja[3] > caja[1] else None
+
+    hoja = leer("mediabox") or (0.0, 0.0, 612.0, 792.0)
+    recorte = leer("cropbox")
+    if recorte:
+        comun = max(hoja[0], recorte[0]), max(hoja[1], recorte[1]), min(hoja[2], recorte[2]), min(hoja[3], recorte[3])
+        if comun[2] > comun[0] and comun[3] > comun[1]:
+            return comun
+    # Un recorte que no deja ver nada: unos visores lo ignoran y otros ensenan
+    # la hoja en blanco.
+    pagina[NameObject("/CropBox")] = RectangleObject(hoja)
+    return hoja
+
+
+def _separar_contenidos(escritor: PdfWriter) -> None:
+    """Si varias paginas usan el mismo contenido, dibujar en una dibujaria en
+    todas: a esas les da su propia copia."""
+    por_pagina = []
+    veces: Counter[int] = Counter()
+    for pagina in escritor.pages:
+        refs = set()
+        if "/Contents" in pagina:
+            contenido = pagina.raw_get("/Contents")
+            partes = [contenido, *_lista(pagina, "/Contents")]
+            refs = {r.idnum for r in partes if isinstance(r, IndirectObject)}
+        por_pagina.append((pagina, refs))
+        veces.update(refs)
+    copias = []
+    for pagina, refs in por_pagina:
+        if any(veces[r] > 1 for r in refs):
+            copias.append((pagina, pagina.get_contents()))
+    for pagina, contenido in copias:
+        if contenido is not None:
+            pagina[NameObject("/Contents")] = escritor._add_object(contenido)

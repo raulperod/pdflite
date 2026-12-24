@@ -9,6 +9,11 @@ Devuelve una lista de (nombre, bytes). El router decide si entregar un unico
 PDF o un ZIP según la cantidad de salidas.
 """
 
+import io
+import math
+
+from pypdf import PdfReader
+
 from ..config import Ajustes
 from ..modelos.esquemas import ModoDivision
 from ..utilidades.errores import ParametroInvalido
@@ -18,6 +23,22 @@ from ..utilidades.rangos import parsear_rangos_division
 
 def _construir(lector, indices: list[int]) -> bytes:
     return escribir_sin_restos(componer([(lector, indices, None)]))
+
+
+def _construir_todos(lector, grupos: list[list[int]]) -> list[bytes]:
+    """Un PDF por grupo. Sacar cada uno recorre todos los marcadores y enlaces
+    del original; con muchos, primero se parte en trozos y luego cada trozo."""
+    if len(grupos) <= 16:
+        return [_construir(lector, indices) for indices in grupos]
+    paso = math.isqrt(len(grupos))
+    partes: list[bytes] = []
+    for i in range(0, len(grupos), paso):
+        tanda = grupos[i : i + paso]
+        juntas = sorted({indice for indices in tanda for indice in indices})
+        lugar = {indice: n for n, indice in enumerate(juntas)}
+        trozo = PdfReader(io.BytesIO(_construir(lector, juntas)))
+        partes += [_construir(trozo, [lugar[indice] for indice in indices]) for indices in tanda]
+    return partes
 
 
 def dividir_pdf(
@@ -31,33 +52,28 @@ def dividir_pdf(
 ) -> list[tuple[str, bytes]]:
     lector = abrir_lector(datos, ajustes, contrasena=contrasena)
     total = len(lector.pages)
-    salidas: list[tuple[str, bytes]] = []
+    grupos: list[list[int]] = []
 
     if modo == ModoDivision.RANGOS:
         if not rangos:
             raise ParametroInvalido("Indica los rangos a dividir (ej. 1-3,5,8-10).")
         grupos = parsear_rangos_division(rangos, total)
-        for i, indices in enumerate(grupos, start=1):
-            salidas.append((f"{nombre_base}_parte{i}.pdf", _construir(lector, indices)))
+        nombre = "parte"
 
     elif modo == ModoDivision.INDIVIDUAL:
-        for i in range(total):
-            salidas.append(
-                (f"{nombre_base}_pagina{i + 1}.pdf", _construir(lector, [i]))
-            )
+        grupos = [[i] for i in range(total)]
+        nombre = "pagina"
 
     elif modo == ModoDivision.CADA_N:
         if not cada_n or cada_n < 1:
             raise ParametroInvalido("El valor de «cada N páginas» debe ser >= 1.")
-        bloque = 1
-        for inicio in range(0, total, cada_n):
-            indices = list(range(inicio, min(inicio + cada_n, total)))
-            salidas.append(
-                (f"{nombre_base}_bloque{bloque}.pdf", _construir(lector, indices))
-            )
-            bloque += 1
+        grupos = [list(range(inicio, min(inicio + cada_n, total))) for inicio in range(0, total, cada_n)]
+        nombre = "bloque"
 
-    if not salidas:
+    if not grupos:
         raise ParametroInvalido("La división no produjo ningún archivo.")
 
-    return salidas
+    return [
+        (f"{nombre_base}_{nombre}{i}.pdf", parte)
+        for i, parte in enumerate(_construir_todos(lector, grupos), start=1)
+    ]

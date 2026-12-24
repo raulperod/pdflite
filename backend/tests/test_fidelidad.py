@@ -11,7 +11,16 @@ import io
 import fitz
 import pytest
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import RectangleObject
+from pypdf.generic import (
+    ArrayObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    FloatObject,
+    NameObject,
+    NumberObject,
+    RectangleObject,
+    TextStringObject,
+)
 from reportlab.pdfgen import canvas
 
 from app.modelos.esquemas import FormatoImagen, ModoDivision, NivelCompresion, Posicion, Rotacion, TipoMarca
@@ -112,6 +121,39 @@ def hoja(giro=0, origen=(0, 0), recorte=None):
     return buf.getvalue()
 
 
+def retocar(datos, cambio):
+    """El mismo PDF tras aplicar `cambio(escritor)`."""
+    escritor = PdfWriter(clone_from=io.BytesIO(datos))
+    cambio(escritor)
+    buf = io.BytesIO()
+    escritor.write(buf)
+    return buf.getvalue()
+
+
+def dic(**claves):
+    return DictionaryObject({NameObject(f"/{k}"): v for k, v in claves.items()})
+
+
+def flujo(datos, **claves):
+    s = DecodedStreamObject()
+    s.set_data(datos)
+    s.update(dic(**claves))
+    return s
+
+
+def opciones():
+    """Dos paginas; la primera con un grupo de dos botones de opcion."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    for i, color in enumerate(("rojo", "azul")):
+        c.acroForm.radio(name="color", value=color, selected=color == "rojo", x=72 + 50 * i, y=600)
+    c.showPage()
+    c.drawString(72, 700, "otra")
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
 def mancha(datos):
     """(x, y, ancho, alto, vista) de lo dibujado, en fracciones de la hoja como se ve."""
     pix = fitz.open(stream=datos, filetype="pdf")[0].get_pixmap(dpi=72, colorspace=fitz.csGRAY, alpha=False)
@@ -135,6 +177,10 @@ HOJAS = {
     "girada 270": (dict(giro=270), (800, 600)),
     "origen desplazado": (dict(origen=(1000, -500)), (600, 800)),
     "recortada": (dict(recorte=(100, 200, 500, 700)), (400, 500)),
+    "recorte mayor que la hoja": (dict(recorte=(-100, -100, 700, 900)), (600, 800)),
+    "recorte mayor y girada": (dict(recorte=(0, 0, 640, 900), giro=90), (800, 600)),
+    "recorte al reves": (dict(recorte=(600, 800, 0, 0)), (600, 800)),
+    "recorte fuera de la hoja": (dict(recorte=(2000, 2000, 2100, 2100)), (600, 800)),
     "recortada y girada": (dict(origen=(50, 50), recorte=(150, 250, 550, 750), giro=90), (500, 400)),
 }
 
@@ -240,8 +286,6 @@ class TestConservaElDocumento:
 
     def test_un_indice_roto_no_impide_trabajar(self, ajustes):
         """Antes se ignoraba el indice; que conservarlo no rechace PDF que servian."""
-        from pypdf.generic import DictionaryObject, NameObject, NumberObject
-
         escritor = PdfWriter(clone_from=io.BytesIO(documento()))
         escritor._root_object[NameObject("/Outlines")] = DictionaryObject({NameObject("/First"): NumberObject(7)})
         escritor._root_object[NameObject("/AcroForm")] = NumberObject(3)
@@ -273,7 +317,6 @@ class TestNoQuedanRestos:
     def test_enlace_directo_y_campo_repartido(self, ajustes):
         """Un enlace a la pagina quitada, o un campo con casillas en las dos, no la arrastran."""
         from pypdf.annotations import Link
-        from pypdf.generic import ArrayObject, DictionaryObject, NameObject, TextStringObject
 
         escritor = PdfWriter(clone_from=io.BytesIO(documento()))
         escritor.add_annotation(0, Link(rect=(10, 10, 50, 50), target_page_index=1))
@@ -290,6 +333,173 @@ class TestNoQuedanRestos:
         buf = io.BytesIO()
         escritor.write(buf)
         self.comprobar(eliminar.eliminar_paginas(buf.getvalue(), "2", ajustes))
+
+
+    QUITAR = [
+        lambda d, a: eliminar.eliminar_paginas(d, "2", a),
+        lambda d, a: extraer.extraer_paginas(d, "1", a),
+        lambda d, a: dividir.dividir_pdf(d, ModoDivision.INDIVIDUAL, a)[0][1],
+    ]
+
+    @pytest.mark.parametrize("quitar", QUITAR, ids=["eliminar", "extraer", "dividir"])
+    def test_xfa_y_orden_de_calculo(self, ajustes, quitar):
+        """El formulario guarda valores de todas las paginas fuera de ellas."""
+
+        def cambio(w):
+            formulario = w.root_object["/AcroForm"]
+            formulario[NameObject("/XFA")] = ArrayObject(
+                [TextStringObject("datasets"), w._add_object(flujo(b"<x>VALOR2</x>"))]
+            )
+            casilla = w.pages[1]["/Annots"][0]
+            padre = w._add_object(dic(T=TextStringObject("suma"), FT=NameObject("/Tx"), V=TextStringObject("VALOR2")))
+            padre.get_object()[NameObject("/Kids")] = ArrayObject([casilla])
+            casilla.get_object()[NameObject("/Parent")] = padre
+            formulario["/Fields"].append(padre)
+            formulario[NameObject("/CO")] = ArrayObject([padre])
+
+        self.comprobar(quitar(retocar(documento(), cambio), ajustes))
+
+    def test_pagina_sin_tipo_y_nota_respondida(self, ajustes):
+        def cambio(w):
+            segunda = w.pages[1]
+            nota = w._add_object(dic(
+                Type=NameObject("/Annot"), Subtype=NameObject("/Text"), Contents=TextStringObject("VALOR2"),
+                Rect=ArrayObject([FloatObject(0)] * 4),
+            ))
+            respuesta = w._add_object(dic(
+                Type=NameObject("/Annot"), Subtype=NameObject("/Text"), Contents=TextStringObject("si"),
+                Rect=ArrayObject([FloatObject(0)] * 4), IRT=nota,
+            ))
+            segunda["/Annots"].append(nota)
+            w.pages[0]["/Annots"].append(respuesta)
+            w.pages[0][NameObject("/PieceInfo")] = dic(Otra=segunda.indirect_reference)
+            del segunda["/Type"]
+
+        self.comprobar(eliminar.eliminar_paginas(retocar(documento(), cambio), "2", ajustes))
+
+    def test_opciones_de_la_pagina_que_se_queda(self, ajustes):
+        """El nombre y el valor de un grupo de opciones estan en su campo padre."""
+        d = extraer.extraer_paginas(opciones(), "1", ajustes)
+        grupo = abrir(d).get_fields()["color"]
+        assert grupo["/V"] == "/rojo"
+        botones = list(fitz.open(stream=d, filetype="pdf")[0].widgets())
+        assert [(w.field_name, w.field_type_string) for w in botones] == [("color", "RadioButton")] * 2
+
+    def test_recursos_compartidos(self, ajustes):
+        """Muchos programas ponen las imagenes de todas las hojas en un solo diccionario."""
+
+        def cambio(w):
+            caja = ArrayObject([FloatObject(n) for n in (0, 0, 600, 800)])
+            formas = {
+                NameObject(f"/F#{n}"): w._add_object(flujo(
+                    b"BT /F1 20 Tf 50 400 Td (IMAGEN%d) Tj ET" % n,
+                    Type=NameObject("/XObject"), Subtype=NameObject("/Form"), BBox=caja,
+                ))
+                for n in (1, 2, 3)
+            }
+            # La hoja 1 usa la forma 1, que a su vez usa la 3 con los recursos de la hoja.
+            formas["/F#1"].get_object().set_data(b"BT (IMAGEN1) Tj ET /F#233 Do")
+            recursos = w._add_object(dic(XObject=DictionaryObject(formas)))
+            for i, pagina in enumerate(w.pages):
+                pagina[NameObject("/Resources")] = recursos
+                pagina[NameObject("/Contents")] = w._add_object(flujo(b"BT (TEXTO%d) Tj ET /F#23%d Do" % (i + 1, i + 1)))
+
+        d = retocar(documento(paginas=2), cambio)
+        assert b"IMAGEN2" in crudo(d)
+        r = eliminar.eliminar_paginas(d, "2", ajustes)
+        self.comprobar(r)
+        assert b"IMAGEN1" in crudo(r) and b"IMAGEN3" in crudo(r) and b"IMAGEN2" not in crudo(r)
+
+
+class TestPaginasCompartidas:
+    """Hay PDF que repiten la misma pagina, o el mismo contenido, en varias hojas."""
+
+    def repetida(self):
+        def cambio(w):
+            hojas = w.root_object["/Pages"]
+            hojas["/Kids"].append(w.pages[0].indirect_reference)
+            hojas[NameObject("/Count")] = NumberObject(3)
+
+        return retocar(documento(paginas=2), cambio)
+
+    def test_girar_una_no_gira_la_otra(self, ajustes):
+        for pagina, giros in (("1", [90, 0, 0]), ("3", [0, 0, 90])):
+            r = abrir(rotar.rotar_paginas(self.repetida(), Rotacion(90), ajustes, paginas=pagina))
+            assert [p.rotation for p in r.pages] == giros
+
+    def test_las_dos_conservan_lo_suyo(self, ajustes):
+        for datos, tipos in (
+            (reordenar.reordenar_paginas(self.repetida(), "3,2,1", ajustes), ["/Link", "/Widget"]),
+            # El enlace iba a la pagina 2, que no se extrae.
+            (extraer.extraer_paginas(self.repetida(), "1,3", ajustes), ["/Widget"]),
+            (unir.unir_pdfs([self.repetida(), documento("B", 1)], ajustes), ["/Link", "/Widget"]),
+        ):
+            for p in abrir(datos).pages:
+                assert sorted(a.get_object()["/Subtype"] for a in p["/Annots"]) == tipos
+
+    def test_opciones_repetidas_siguen_en_su_grupo(self, ajustes):
+        def cambio(w):
+            hojas = w.root_object["/Pages"]
+            hojas["/Kids"].append(w.pages[0].indirect_reference)
+            hojas[NameObject("/Count")] = NumberObject(3)
+
+        r = abrir(rotar.rotar_paginas(retocar(opciones(), cambio), Rotacion(90), ajustes, paginas="1"))
+        assert len(r.get_fields()["color"]["/Kids"]) == 4
+
+    def test_cada_hoja_con_su_numero(self, ajustes):
+        def mismo_contenido(w):
+            for p in w.pages:
+                p[NameObject("/Contents")] = w.pages[0].raw_get("/Contents")
+
+        def misma_cabecera(w):
+            comun = w._add_object(flujo(b"BT ET"))
+            for p in w.pages:
+                p[NameObject("/Contents")] = ArrayObject([comun, p.raw_get("/Contents")])
+
+        for d in (self.repetida(), retocar(documento(), mismo_contenido), retocar(documento(), misma_cabecera)):
+            r = numeros_pagina.agregar_numeros_pagina(d, ajustes, Posicion.INFERIOR_CENTRO, formato="hoja{n}.")
+            textos = [p.extract_text() for p in abrir(r).pages]
+            assert len(textos) == 3
+            for i, texto in enumerate(textos, start=1):
+                assert texto.count("hoja") == 1 and f"hoja{i}." in texto and "TEXTO" in texto
+
+
+class TestDocumentosGrandes:
+    """Conservar el indice no puede costar el cuadrado de las paginas."""
+
+    def test_dividir_reparte_el_indice(self, ajustes, monkeypatch):
+        d = documento(paginas=300)
+        recorridos = []
+        original = PdfWriter.merge
+
+        def contar(self, posicion, lector, **resto):
+            recorridos.append(len(lector.pages))
+            return original(self, posicion, lector, **resto)
+
+        monkeypatch.setattr(PdfWriter, "merge", contar)
+        partes = dividir.dividir_pdf(d, ModoDivision.INDIVIDUAL, ajustes)
+        assert sum(recorridos) < 300 * 60  # de una en una serian 300 x 300
+        assert len(partes) == 300
+        for i in (1, 150, 300):
+            r = abrir(partes[i - 1][1])
+            assert partes[i - 1][0] == f"documento_pagina{i}.pdf"
+            assert f"TEXTO{i}\n" in r.pages[0].extract_text() + "\n"
+            assert marcadores(r) == [(f"A cap {i}", 1)] and valores(r) == [f"A VALOR{i}"]
+            assert r.metadata.title == "Titulo A"
+
+    def test_dividir_en_muchos_rangos_que_se_pisan(self, ajustes):
+        rangos = ",".join(f"{i}-{i + 2}" for i in range(1, 41))
+        partes = dividir.dividir_pdf(documento(paginas=42), ModoDivision.RANGOS, ajustes, rangos=rangos)
+        assert len(partes) == 40
+        assert [t for t, _ in marcadores(abrir(partes[38][1]))] == ["A cap 39", "A cap 40", "A cap 41"]
+
+
+class TestCajasRotas:
+    def test_recorte_o_giro_mal_escritos_no_impiden_numerar(self, ajustes):
+        for clave, valor in (("/CropBox", ArrayObject([NumberObject(1)] * 3)), ("/Rotate", NameObject("/X"))):
+            d = retocar(hoja(), lambda w: w.pages[0].__setitem__(NameObject(clave), valor))
+            r = numeros_pagina.agregar_numeros_pagina(d, ajustes, Posicion.INFERIOR_CENTRO, formato="hoja{n}")
+            assert "hoja1" in fitz.open(stream=r, filetype="pdf")[0].get_text()
 
 
 # ------------------------------- restringidos ------------------------------

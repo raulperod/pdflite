@@ -178,13 +178,11 @@ def agregar_marca_agua(
 
     imagen_pil = _preparar_imagen(imagen_datos, opacidad) if tipo == TipoMarca.IMAGEN else None
 
-    def dibujar(ancho: float, alto: float) -> bytes:
+    def dibujar(_indice: int, ancho: float, alto: float) -> bytes:
         if tipo == TipoMarca.TEXTO:
             return _overlay_texto(ancho, alto, texto, posicion, opacidad, tamano_fuente, rotacion, color)
         return _overlay_imagen(ancho, alto, imagen_pil, posicion, escala_imagen)
 
     escritor = copiar_documento(lector)
-    for pagina in escritor.pages:
-        estampar(pagina, dibujar)
-
+    estampar(escritor, dibujar)
     return escribir_a_bytes(escritor)
