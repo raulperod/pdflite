@@ -165,7 +165,9 @@ def test_cancelar_mientras_arranca_no_cuelga(espera):
 @pytest.mark.parametrize("fin, esperado", [("dormir", "segundo"), ("morir", "segundo"), ("bien", "final")])
 def test_un_avance_vale_si_no_llega_a_terminar(fin, esperado):
     async def caso():
-        ejecutor = Ejecutor(1, 1, 4)
+        # El plazo cuenta desde que arranca el proceso, y con el equipo cargado eso tarda.
+        # Solo «dormir» tiene que agotarlo.
+        ejecutor = Ejecutor(1, 1, 8 if fin == "dormir" else 30)
         assert await ejecutor.ejecutar(avanzar_y, fin) == esperado
         assert await asyncio.to_thread(_sin_hijos)
 
