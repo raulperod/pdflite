@@ -6,6 +6,7 @@ import Alerta from '../componentes/Alerta.jsx'
 import Cargando from '../componentes/Cargando.jsx'
 import ResultadoDescarga from '../componentes/ResultadoDescarga.jsx'
 import { insistir } from '../logica/cola.js'
+import { useAlSalir } from '../logica/useAlSalir.js'
 import { useTrabajos } from '../trabajos.jsx'
 import { enviarJSON, enviarYDescargar } from '../api'
 
@@ -40,19 +41,22 @@ export default function Reconocer() {
   const parada = useRef(false)
 
   const trabajando = estado === 'leyendo' || estado === 'anadiendo'
-  const faltan = revision ? revision.escaneadas.filter((n) => !leidas.some((p) => p.pagina === n)) : []
-  const sinTexto = leidas.filter((p) => !p.lineas.length).map((p) => p.pagina).sort((a, b) => a - b)
+  const buenas = leidas.filter((p) => !p.fallo) // las que fallaron se vuelven a pedir
+  const faltan = revision ? revision.escaneadas.filter((n) => !buenas.some((p) => p.pagina === n)) : []
+  const sinTexto = buenas.filter((p) => !p.lineas.length).map((p) => p.pagina).sort((a, b) => a - b)
+  // Hay algo que perder: trabajo en marcha, o paginas leidas y sin entregar.
+  const aMedias = trabajando || (leidas.length > 0 && !resultado)
 
   function cortar() {
     turno.current += 1
     corte.current?.abort()
   }
-  useEffect(() => cortar, [])
+  useAlSalir(cortar)
 
-  // En marcha no se cierra aunque se abra otra herramienta, y el navegador
+  // A medias no se cierra aunque se abra otra herramienta, y el navegador
   // pregunta antes de cerrar la pestaña.
   useEffect(() => {
-    if (!trabajando) return
+    if (!aMedias) return
     marcarEnMarcha('reconocer', true)
     const avisar = (e) => {
       e.preventDefault()
@@ -63,7 +67,7 @@ export default function Reconocer() {
       marcarEnMarcha('reconocer', false)
       window.removeEventListener('beforeunload', avisar)
     }
-  }, [trabajando, marcarEnMarcha])
+  }, [aMedias, marcarEnMarcha])
 
   // El boton pulsado desaparece: el foco pasa al que ocupa su lugar.
   useEffect(() => {
@@ -119,10 +123,12 @@ export default function Reconocer() {
     const vigente = () => mio === turno.current
     const { signal } = (corte.current = new AbortController())
     const tanda = file.size <= LIGERO ? TANDA_LIGERA : Infinity
-    let hechas = leidas
+    let hechas = buenas
     let quedan = faltan
     let fallos = 0
     setError(null)
+    setResultado(null)
+    setLeidas(hechas)
     setEstado('leyendo')
     try {
       while (quedan.length) {
@@ -169,8 +175,9 @@ export default function Reconocer() {
 
   const total = revision?.numero_paginas ?? 0
   const escaneadas = revision?.escaneadas ?? []
+  const seLeyoAlgo = leidas.length > 0
   let accion = 'Reconocer el texto'
-  if (leidas.length) accion = faltan.length ? `Seguir con ${faltan.length === 1 ? 'la que falta' : `las ${faltan.length} que faltan`}` : 'Volver a intentarlo'
+  if (seLeyoAlgo) accion = faltan.length ? `Seguir con ${faltan.length === 1 ? 'la que falta' : `las ${faltan.length} que faltan`}` : 'Volver a intentarlo'
 
   return (
     <div className="formulario">
@@ -233,6 +240,11 @@ export default function Reconocer() {
                 Ya se puede buscar y copiar. Compruébalo a ojo en lo importante: una palabra mal leída no se encuentra al buscar ni al tachar.
                 {sinTexto.length > 0 && ` En ${sinTexto.length === 1 ? 'la página' : 'las páginas'} ${lista(sinTexto)} no se encontró texto.`}
               </Alerta>
+              {faltan.length > 0 && (
+                <Alerta tipo="info" accion={{ texto: 'Volver a intentarlo', onClick: reconocer }}>
+                  No se pudo leer {faltan.length === 1 ? 'la página' : 'las páginas'} {lista(faltan)}: tardó demasiado o su imagen es muy grande.{' '}
+                </Alerta>
+              )}
               <ResultadoDescarga resultado={resultado} onOtroArchivo={reiniciar} />
             </>
           ) : !trabajando && (

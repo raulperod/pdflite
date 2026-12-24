@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { insistir } from './cola.js'
+import { useAlSalir } from './useAlSalir.js'
 import { enviarJSON } from '../api'
 
 // Abrir un PDF y ver sus paginas en grande, de cinco en cinco. Lo comparten las
@@ -25,7 +26,7 @@ export function usePaginas({ alLimpiar, alAbrir }) {
   const turno = useRef(0) // cambia con cada archivo: lo que llegue del anterior no vale
   const pedidos = useRef(new Set()) // grupos en camino
 
-  useEffect(() => () => { turno.current += 1 }, [])
+  useAlSalir(() => { turno.current += 1 })
 
   function limpiar() {
     turno.current += 1

@@ -22,12 +22,12 @@ FRASES = [
 TAMANO = (612, 792)
 
 
-def _hoja(frases=FRASES, giro=0, torcida=0.0, ruido=False, recorte=None):
+def _hoja(frases=FRASES, giro=0, torcida=0.0, ruido=False, letra="helv", tamano=12, paso=22):
     """Una hoja escaneada: solo imagen. `giro` y `torcida`, en grados hacia la izquierda."""
     d = fitz.open()
     p = d.new_page(width=TAMANO[0], height=TAMANO[1])
     for i, frase in enumerate(frases):
-        p.insert_text((70, 100 + 22 * i), frase, fontsize=12, fontname="helv")
+        p.insert_text((70, 100 + paso * i), frase, fontsize=tamano, fontname=letra)
     pix = p.get_pixmap(dpi=200, colorspace=fitz.csGRAY)
     im = Image.frombytes("L", (pix.width, pix.height), pix.samples)
     im = im.rotate(torcida, fillcolor=255, resample=Image.BICUBIC).rotate(giro, expand=True)
@@ -85,7 +85,38 @@ def _cerca(caja, esperada, margen):
     return all(abs(a - b) <= margen for a, b in zip(caja, esperada))
 
 
+SELLO = ["Documento firmado electronicamente por la autoridad", "Cadena: 8f3a9c2b7d1e6f4a5b8c9d0e1f2a3b4c5d6e7f8a", "Fecha 12/03/2026 10:45"]
+
+
 class TestEscaneadas:
+    def test_con_un_sello_largo(self, pedir):
+        d = _escaneo(_hoja())
+        for i, t in enumerate(SELLO):
+            d[0].insert_text((60, 740 + 10 * i), t, fontsize=8)
+        assert pedir("escaneadas", d.tobytes())["escaneadas"] == [1]
+        r = pedir("buscar-texto", d.tobytes(), texto="Herrera")
+        assert r["veces"] == 0 and r["sin_texto"] == [1]
+
+    def test_imagen_en_tiras(self, pedir):
+        im = Image.open(io.BytesIO(_hoja()[0]))
+        d = fitz.open()
+        p = d.new_page(width=612, height=792)
+        for i in range(4):
+            b = io.BytesIO()
+            im.crop((0, i * 550, im.width, (i + 1) * 550)).save(b, "JPEG")
+            p.insert_image((0, i * 198, 612, (i + 1) * 198), stream=b.getvalue())
+        p.insert_text((500, 770), "Folio 12")
+        assert pedir("escaneadas", d.tobytes())["escaneadas"] == [1]
+
+    def test_texto_sobre_un_fondo(self, pedir, crear_imagen):
+        """Un folleto con foto de fondo y su texto de verdad no es un escaneo."""
+        d = fitz.open()
+        p = d.new_page()
+        p.insert_image(p.rect, stream=crear_imagen((230, 230, 200)))
+        p.insert_textbox((60, 60, 540, 700), " ".join(FRASES * 5), fontsize=12)
+        assert pedir("escaneadas", d.tobytes())["escaneadas"] == []
+        assert pedir("buscar-texto", d.tobytes(), texto="Herrera")["sin_texto"] == []
+
     def test_solo_las_que_son_imagen(self, pedir):
         d = _escaneo(_hoja())
         d.new_page().insert_text((72, 72), "Esta ya tiene texto")
@@ -241,6 +272,63 @@ class TestLeer:
         assert r.status_code == 200 and r.json()["paginas"][0]["lineas"]
 
 
+    @pytest.mark.parametrize("giro", [0, 90])
+    def test_hoja_de_numeros(self, completo, giro):
+        """Un balance: casi nada son palabras, y derecho se lee perfecto."""
+        filas = [f"{i + 1:02}/03/2026   {1234.5 * (i + 3):,.2f}   {987.65 * (i + 7):,.2f}   {(i + 11) * 4321.1:,.2f}" for i in range(20)]
+        texto = _texto(completo(_escaneo(_hoja(filas, giro=giro)).tobytes())).split()
+        assert sum(n in texto for f in filas for n in f.split()) >= 76
+
+    @pytest.mark.parametrize("giro", [90, 180, 270])
+    @pytest.mark.parametrize("frases", [["ANEXO 1"], ["CONTRATO DE", "ARRENDAMIENTO"], ["RECIBO DE PAGO", "Total: 450"]])
+    def test_poco_texto_de_lado(self, completo, frases, giro):
+        assert _texto(completo(_escaneo(_hoja(frases, giro=giro, tamano=16)).tobytes())) == " ".join(frases)
+
+    def test_marca_de_agua_en_diagonal(self, completo, ajustes):
+        """La caja de una palabra inclinada cubre media hoja: no puede tapar lo leido."""
+        from app.modelos.esquemas import Posicion, TipoMarca
+        from app.servicios.marca_agua import agregar_marca_agua
+
+        limpio = _escaneo(_hoja([FRASES[1]] * 25)).tobytes()
+        con_marca = agregar_marca_agua(limpio, tipo=TipoMarca.TEXTO, texto="BORRADOR", posicion=Posicion.CENTRO, opacidad=0.15, tamano_fuente=48, rotacion=45, ajustes=ajustes)
+        assert _texto(completo(con_marca)).count("Herrera") >= 24
+
+    @pytest.mark.parametrize("giro", [0, 90])
+    def test_unidad_mayor(self, pedir, completo, giro):
+        """/UserUnit: los planos grandes miden en unidades de mas de un punto."""
+        d = _escaneo(_hoja())
+        d.xref_set_key(d[0].xref, "UserUnit", "2")
+        d[0].set_rotation(giro)
+        datos = completo(d.tobytes())
+        r = pedir("buscar-texto", datos, texto="ARRENDAMIENTO")
+        (_, x, y, ancho, alto), = r["zonas"]
+        if not giro:
+            assert abs(x - (70 + fitz.get_text_length("CONTRATO DE ", "helv", 12)) / 612) < 0.01 and abs(y - 91 / 792) < 0.01
+        with fitz.open(stream=datos, filetype="pdf") as s:
+            p = s[0]
+            w, h = p.rect.width, p.rect.height
+            pix = p.get_pixmap(clip=(x * w, y * h, (x + ancho) * w, (y + alto) * h), colorspace=fitz.csGRAY)
+        assert min(pix.samples) < 100
+
+    def test_medidas_reducidas(self, completo):
+        """La hoja dice medir un cuarto, pero la imagen tiene toda su resolucion."""
+        datos, _ = _hoja()
+        d = fitz.open()
+        p = d.new_page(width=153, height=198)
+        p.insert_image(p.rect, stream=datos)
+        assert sum(f in _texto(completo(d.tobytes())) for f in FRASES) >= 5
+
+    def test_imagen_descomunal(self, pedir):
+        """Ocuparia casi un giga: esa hoja se salta y no arrastra a las demas."""
+        b = io.BytesIO()
+        Image.new("RGB", (11000, 11000), "white").save(b, "PNG")
+        d = _escaneo(_hoja(FRASES[:1]))
+        p = d.new_page()
+        p.insert_image(p.rect, stream=b.getvalue())
+        r = pedir("reconocer", d.tobytes(deflate=True), paginas="2,1")["paginas"]
+        assert [(p["pagina"], p["fallo"], bool(p["lineas"])) for p in r] == [(2, True, False), (1, False, True)]
+
+
 class TestAnadir:
     def test_conserva_lo_demas(self, pedir):
         d = _escaneo(_hoja(), _hoja())
@@ -301,6 +389,25 @@ class TestAnadir:
         for malo in (b"\xff\xfe", b"{", b"[" * 100_000):
             pedir("anadir-texto", _escaneo(_hoja()).tobytes(), 400, [("texto", ("t", malo, "application/json"))])
 
+    def test_demasiado_texto(self, pedir, monkeypatch):
+        monkeypatch.setattr("app.rutas.pdf.reconocer.MAX_BYTES_TEXTO", 100)
+        r = _anadir(pedir, _escaneo(_hoja()).tobytes(), [{"pagina": 1, "angulo": 0, "lineas": [[[1, 1, 9, 9, "x" * 90]]]}], 413)
+        assert "Divídelo" in r["error"]
+
+    @pytest.mark.parametrize("dano", ["cortado", "indice"])
+    def test_pdf_algo_danado(self, completo, dano):
+        """Si se pudo leer, tambien se entrega."""
+        datos = _escaneo(_hoja()).tobytes()
+        datos = datos[: datos.rindex(b"xref")] if dano == "cortado" else datos.replace(b"startxref", b"startxxxx")
+        assert "CONTRATO" in _texto(completo(datos))
+
+    def test_quita_los_permisos_de_una_firma(self, pedir):
+        d = _escaneo(_hoja())
+        d.xref_set_key(d.pdf_catalog(), "Perms", "<</DocMDP null/UR3 <</Type/Sig>>>>")
+        r = _anadir(pedir, d.tobytes(), [{"pagina": 1, "angulo": 0, "lineas": [[[70, 100, 50, 12, "hola"]]]}])
+        with fitz.open(stream=r.content, filetype="pdf") as s:
+            assert s.xref_get_key(s.pdf_catalog(), "Perms")[0] == "null"
+
     def test_nada_que_anadir(self, pedir):
         r = _anadir(pedir, _escaneo(_hoja()).tobytes(), [{"pagina": 1, "angulo": 0, "lineas": []}], 400)
         assert "No se encontró texto" in r["error"]
@@ -316,7 +423,38 @@ class TestAnadir:
         assert time.time() - t < 40 and len(r.content) < 8_000_000
 
 
+def _tachar(pedir, datos, palabra):
+    marcas = json.dumps({"palabras": [{"texto": palabra, "dentro": False}]})
+    return pedir("tachar", datos, marcas=marcas).content
+
+
 class TestTacharLoReconocido:
+    @pytest.mark.parametrize("frase, palabra, caja", [
+        # Donde esta de verdad en la hoja, con letra de maquina de 7.2 puntos.
+        ("Folio WWMM-1234567 emitido", "1234567", (149.2, 199.6)),
+        ("Paciente:Ismael.Millan ingresa", "Ismael", (134.8, 178)),
+        ("Cuenta WWWWWWW-iiiiii activa", "iiiiii", (178, 221.2)),
+    ])
+    def test_dato_pegado_a_otro(self, completo, pedir, frase, palabra, caja):
+        """El motor da el sitio de la palabra entera, no el de cada letra."""
+        datos = _tachar(pedir, completo(_escaneo(_hoja([frase, *FRASES], letra="cour")).tobytes()), palabra)
+        with fitz.open(stream=datos, filetype="pdf") as d:
+            pix = d[0].get_pixmap(dpi=144, colorspace=fitz.csGRAY, clip=(caja[0] + 1.5, 92.5, caja[1] - 1.5, 100))
+            assert max(pix.samples) < 40  # todo negro
+        assert frase.split()[-1] in _texto(datos)
+
+    @pytest.mark.parametrize("giro, torcida", [(0, 0), (90, 0), (180, 0), (270, 0), (0, 1.5), (0, -3), (90, 2)])
+    def test_no_borra_los_renglones_de_al_lado(self, completo, pedir, giro, torcida):
+        frases = [
+            "Comparece ante esta oficina el ciudadano Alberto",
+            "Ernesto Mendoza Rivera con domicilio en la calle",
+            "Juan Carlos sobre la avenida Reforma entre las dos",
+            "esquinas del mercado municipal del centro de Sonora",
+        ]
+        antes = completo(_escaneo(_hoja(frases, giro=giro, torcida=torcida, paso=13.8)).tobytes())
+        despues = _tachar(pedir, antes, "Mendoza Rivera")
+        assert sorted(_texto(despues).split()) == sorted(w for w in _texto(antes).split() if w not in ("Mendoza", "Rivera"))
+
     def test_se_busca_y_se_borra(self, completo, pedir, cliente):
         datos = completo(_escaneo(_hoja(torcida=1.5)).tobytes())
         r = pedir("buscar-texto", datos, texto="Núñez Herrera")

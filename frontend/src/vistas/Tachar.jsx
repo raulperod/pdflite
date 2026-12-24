@@ -212,8 +212,9 @@ export default function Tachar() {
                     : null}
                 >
                   {sinTexto.length === 1
-                    ? `La página ${sinTexto[0]} es solo imagen: ahí no se puede buscar. Márcala a mano o reconoce antes su texto. `
-                    : `${sinTexto.length} páginas son solo imagen (la ${sinTexto.slice(0, 8).join(', ')}${sinTexto.length > 8 ? '…' : ''}): ahí no se puede buscar. Márcalas a mano o reconoce antes su texto. `}
+                    ? `La página ${sinTexto[0]} es un escaneo: en la imagen no se puede buscar. Márcala a mano o reconoce antes su texto. `
+                    : `${sinTexto.length} páginas son escaneos (la ${sinTexto.slice(0, 8).join(', ')}${sinTexto.length > 8 ? '…' : ''}): en la imagen no se puede buscar. Márcalas a mano o reconoce antes su texto. `}
+                  {zonas.some((z) => !z.palabra) && 'Las marcas hechas a mano no pasan al PDF reconocido. '}
                 </Alerta>
               )}
 

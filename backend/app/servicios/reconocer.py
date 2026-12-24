@@ -15,12 +15,13 @@ from pathlib import Path
 
 import fitz
 from PIL import Image
+from pypdf import PdfReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from ..config import Ajustes
 from ..modelos.esquemas import PaginaLeida, RespuestaEscaneadas, RespuestaLectura
-from ..utilidades.errores import LimiteExcedido, ParametroInvalido
-from ..utilidades.pdf_comun import FUENTE_ENCIMA, abrir_documento, abrir_lector, copiar_documento, escribir_a_bytes, escribir_encima, medidas_vistas
+from ..utilidades.errores import ArchivoInvalido, LimiteExcedido, ParametroInvalido
+from ..utilidades.pdf_comun import FUENTE_ENCIMA, abrir_documento, abrir_lector, copiar_documento, es_escaneo, escribir_a_bytes, escribir_encima, matriz_de_giro, medidas_vistas
 from ..utilidades.rangos import parsear_paginas
 from ..utilidades.trabajos import dejar_avance
 from .rellenar import _firmado
@@ -33,7 +34,9 @@ SEGUNDOS = 40
 _DATOS = str(Path(__file__).resolve().parents[1] / "datos")
 _PPP = 200  # con mas resolucion tarda mas y no acierta mas
 _MAX_PUNTOS = 12_000_000
-_POCAS_LETRAS = 100
+_MAX_PUNTOS_IMAGEN = 300_000_000  # A3 a 600 ppp en color; mas, y no cabe en memoria
+_LADO_BUENO = 2200  # de una hoja carta a 200 ppp
+MAX_BYTES_TEXTO = 10_000_000
 
 
 # --------------------------------------------------------------------------
@@ -54,17 +57,10 @@ def buscar_escaneadas(datos: bytes, ajustes: Ajustes, contrasena: str | None = N
 
 
 def _es_escaneo(pagina: fitz.Page) -> bool:
-    letras = len("".join(pagina.get_text().split()))
-    if letras >= _POCAS_LETRAS:
-        return False
-    if not letras:
-        # Sin imagenes puede ser texto convertido en trazos.
-        return bool(pagina.get_images() or pagina.read_contents().strip())
-    # Un folio o un sello encima de un escaneo no lo convierten en texto; el texto
-    # invisible es que ya se reconocio.
-    hoja = abs(pagina.rect)
-    tapada = max((abs(fitz.Rect(i["bbox"]) & pagina.rect) for i in pagina.get_image_info()), default=0)
-    return tapada >= hoja / 2 and not any(t["type"] == 3 for t in pagina.get_texttrace())
+    if pagina.get_text().strip():
+        return es_escaneo(pagina)
+    # Sin imagenes puede ser texto convertido en trazos.
+    return bool(pagina.get_images() or pagina.read_contents().strip())
 
 
 # --------------------------------------------------------------------------
@@ -98,7 +94,7 @@ def _leer_hoja(pagina: fitz.Page, giro: int) -> tuple[float, int, list[_Linea]]:
     en puntos de la hoja como se ve. Se prueba primero con `giro`, el de la hoja
     anterior."""
     ancho, alto = pagina.rect.width, pagina.rect.height
-    escala = min(_PPP / 72, math.sqrt(_MAX_PUNTOS / (ancho * alto)))
+    escala = min(_escala(pagina), math.sqrt(_MAX_PUNTOS / (ancho * alto)))
     pix = pagina.get_pixmap(matrix=fitz.Matrix(escala, escala), colorspace=fitz.csGRAY, alpha=False)
     hoja = Image.frombytes("L", (pix.width, pix.height), pix.samples)
     oscuro, claro = hoja.getextrema()
@@ -106,23 +102,26 @@ def _leer_hoja(pagina: fitz.Page, giro: int) -> tuple[float, int, list[_Linea]]:
         return 0, giro, []
 
     renglones, enderezar = _leer(hoja, giro)
-    bien, todas = _con_sentido(renglones)
-    if bien < 0.45 * todas or not todas:
-        # O esta girada o es una tabla de numeros. A media resolucion basta para saberlo.
+    legible = _legible(renglones)
+    if legible < 0.75:
+        # Puede estar girada. A media resolucion basta para saberlo.
         media = hoja.resize((max(1, hoja.width // 2), max(1, hoja.height // 2)), Image.BOX)
-        otros = {g: _con_sentido(_leer(media, g)[0])[0] for g in (0, 90, 180, 270) if g != giro}
+        otros = {g: _legible(_leer(media, g)[0]) for g in (0, 90, 180, 270) if g != giro}
         mejor = max(otros, key=otros.get)
-        if otros[mejor] > max(3, 1.3 * bien):
+        if otros[mejor] > max(0.3, 1.3 * legible):
             giro = mejor
             renglones, enderezar = _leer(hoja, giro)
+            legible = _legible(renglones)
+    if legible < 0.12:  # letra a mano, un dibujo: seria basura
+        return 0, giro, []
 
     # De la imagen enderezada a la hoja como se ve: giro alrededor del centro.
     total = math.radians(giro + enderezar)
     coseno, seno = math.cos(total), math.sin(total)
     lado = _girar(hoja, giro + enderezar).size
-    ya = [w[:4] for w in pagina.get_text("words")] if pagina.rotation == 0 else [
-        tuple((fitz.Rect(w[:4]) * pagina.rotation_matrix).normalize()) for w in pagina.get_text("words")
-    ]
+    ya = _ya_escrito(pagina)
+    # En las unidades de la pagina, que con /UserUnit no son puntos.
+    unidad = _unidad(pagina)
     lineas = []
     for renglon in renglones:
         linea = []
@@ -138,11 +137,41 @@ def _leer_hoja(pagina: fitz.Page, giro: int) -> tuple[float, int, list[_Linea]]:
             cy = y + largo / 2 * seno - 0.3 * tamano * coseno
             if any(a <= cx <= c and b <= cy <= d for a, b, c, d in ya):
                 continue
-            linea.append((round(x, 2), round(y, 2), round(max(largo, 0.1), 2), round(max(tamano, 0.1), 2), texto))
+            linea.append((*(round(v / unidad, 2) for v in (x, y)), *(round(max(v / unidad, 0.1), 2) for v in (largo, tamano)), texto))
         if linea:
             lineas.append(linea)
     angulo = (-(giro + enderezar) + 180) % 360 - 180
     return round(angulo, 2), giro, lineas
+
+
+def _escala(pagina: fitz.Page) -> float:
+    """200 ppp, o mas si la hoja dice medir poco y la imagen da para ello."""
+    propia = 0.0
+    for i in pagina.get_image_info():
+        if i["width"] * i["height"] * max(1, i["colorspace"]) > _MAX_PUNTOS_IMAGEN:
+            raise MemoryError
+        caja = fitz.Rect(i["bbox"])
+        if caja.width > 0 and caja.height > 0:
+            propia = max(propia, max(i["width"], i["height"]) / max(caja.width, caja.height))
+    return max(_PPP / 72, min(propia, _LADO_BUENO / max(pagina.rect.width, pagina.rect.height)))
+
+
+def _unidad(pagina: fitz.Page) -> float:
+    try:
+        return float(pagina.parent.xref_get_key(pagina.xref, "UserUnit")[1])
+    except ValueError:
+        return 1.0
+
+
+def _ya_escrito(pagina: fitz.Page) -> list[tuple[float, float, float, float]]:
+    """Donde hay ya texto de verdad. Sin el inclinado: la caja de una marca de agua en
+    diagonal cubre media hoja."""
+    cajas = []
+    for bloque in pagina.get_text("dict")["blocks"]:
+        for linea in bloque.get("lines", ()):
+            if min(abs(v) for v in linea["dir"]) < 0.05:
+                cajas += [tuple((fitz.Rect(t["bbox"]) * matriz_de_giro(pagina)).normalize()) for t in linea["spans"] if t["text"].strip()]
+    return cajas
 
 
 def _girar(hoja: Image.Image, grados: float) -> Image.Image:
@@ -183,36 +212,63 @@ def _inclinacion(hoja: Image.Image) -> float:
         return sum((a - b) ** 2 for a, b in zip(filas, filas[1:]))
 
     recta = contraste(0)
-    mejor = max((g / 2 for g in range(-10, 11)), key=contraste)
+    mejor = max((g / 2 for g in range(-16, 17)), key=contraste)
     mejor = max((mejor + d / 10 for d in range(-4, 5)), key=contraste)
     return round(mejor, 1) if abs(mejor) >= 0.2 and contraste(mejor) > 1.1 * recta else 0
 
 
-_PALABRA = re.compile(r"[^\W\d_]{4,}")
+_CORTAS = set("a al con de del el en es la las lo los mi no o para por que se si sin son su sus un una y".split())
+_CIFRA = re.compile(r"[-+]?[$€]?\d{1,3}(?:[,. ]\d{3})*(?:[.,]\d{1,2})?%?|\d{1,4}([/:-])\d{2}(?:\1\d{2,4})?")
+_CLAVE = re.compile(r"(?=(?:.*\d){3})[A-Z\d/-]{6,}")  # folios, RFC, placas
+_IMPOSIBLE = re.compile(r"[^aeiouáéíóúü\W\d]{5}|(.)\1\1|[bfghjkpqvwñ]$")
 
 
-def _con_sentido(renglones: list[_Linea]) -> tuple[int, int]:
-    """Cuantas parecen palabras, y cuantas hay. Una hoja leida del reves da letras sueltas."""
-    todas = [w[4].strip(".,;:()\"'") for r in renglones for w in r]
-    bien = [
-        t for t in todas
-        if _PALABRA.fullmatch(t) and (t.isupper() or t[1:].islower()) and re.search("[aeiouáéíóú]", t.lower())
-    ]
-    return len(bien), len(todas)
+def _legible(renglones: list[_Linea]) -> float:
+    """Que parte de las letras forma palabras, cifras o claves creibles (0 a 1). Una
+    hoja leida de lado o del reves da letras sueltas."""
+    bien = todas = 0
+    for texto in (w[4].strip(".,;:()[]\"'«»“”") for r in renglones for w in r):
+        n = len(texto) or 1
+        minusculas = texto.lower()
+        vale: object
+        if n == 1 and texto.isdigit():
+            continue  # no dice nada
+        if texto.isdigit():
+            vale = 0.5  # de lado, el motor tambien ve ristras de numeros
+        elif texto.isalpha() and (texto.isupper() or texto[1:].islower()):
+            vale = minusculas in _CORTAS or n >= 4 and re.search("[aeiouáéíóú]", minusculas) and not _IMPOSIBLE.search(minusculas)
+        else:
+            vale = _CIFRA.fullmatch(texto) or _CLAVE.fullmatch(texto)
+        todas += n
+        bien += n * (vale if isinstance(vale, float) else bool(vale))
+    return bien / todas if todas else 0
 
 
 # --------------------------------------------------------------------------
 # Poner el texto
 # --------------------------------------------------------------------------
 def anadir_texto(datos: bytes, texto: bytes, ajustes: Ajustes, contrasena: str | None = None) -> bytes:
-    lector = abrir_lector(datos, ajustes, contrasena)
+    if len(texto) > MAX_BYTES_TEXTO:
+        raise LimiteExcedido("Este PDF tiene demasiado texto para añadirlo de una vez. Divídelo en partes.")
+    lector = _abrir_o_reparar(datos, ajustes, contrasena)
     paginas = _leer_peticion(texto, len(lector.pages))
     if not any(lineas for _, lineas in paginas.values()):
         raise ParametroInvalido("No se encontró texto que añadir a este PDF.")
     escritor = copiar_documento(lector)
     medidas = medidas_vistas(escritor)
     escribir_encima(escritor, {n - 1: _dibujar(medidas[n - 1][1], angulo, lineas) for n, (angulo, lineas) in paginas.items() if lineas})
+    # La firma que daba permisos ya no vale; con ella Adobe puede rechazar el archivo.
+    escritor.root_object.pop("/Perms", None)
     return escribir_a_bytes(escritor)
+
+
+def _abrir_o_reparar(datos: bytes, ajustes: Ajustes, contrasena: str | None) -> PdfReader:
+    """Se lee con MuPDF, que perdona mas que pypdf: lo que se pudo leer se entrega."""
+    try:
+        return abrir_lector(datos, ajustes, contrasena)
+    except ArchivoInvalido:
+        with abrir_documento(datos, ajustes, contrasena) as doc:
+            return abrir_lector(doc.tobytes(garbage=1, encryption=fitz.PDF_ENCRYPT_NONE), ajustes)
 
 
 def _leer_peticion(texto: bytes, total: int) -> dict[int, tuple[float, list[_Linea]]]:

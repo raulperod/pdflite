@@ -10,6 +10,7 @@ import multiprocessing
 import multiprocessing.connection
 import sys
 import threading
+import time
 import traceback
 from functools import lru_cache
 from typing import Any, Callable
@@ -124,11 +125,13 @@ class Ejecutor:
             raise ServicioOcupado(_OCUPADO)
         self._dentro += 1
         con_turno = False
+        llegada, espera = time.monotonic(), 0.0
         trabajo = _Trabajo(funcion, args, kwargs)
         try:
             async with asyncio.timeout(self._segundos):
                 await self._turnos.acquire()
                 con_turno = True
+                espera = time.monotonic() - llegada
                 estado, valor = await self._en_proceso(trabajo)
         except TimeoutError as exc:
             if not con_turno:
@@ -136,6 +139,9 @@ class Ejecutor:
                 raise ServicioOcupado(_OCUPADO) from exc
             if trabajo.avances:
                 return trabajo.avances[0]
+            if espera > self._segundos / 5:
+                # Empezo tarde: con el plazo entero quiza habria acabado.
+                raise ServicioOcupado(_OCUPADO) from exc
             raise TrabajoAgotado(
                 "El archivo tardó demasiado en procesarse. Prueba con uno más pequeño o con menos páginas."
             ) from exc

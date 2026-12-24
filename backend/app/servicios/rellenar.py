@@ -220,7 +220,7 @@ def _leer(doc: fitz.Document) -> list[_Campo]:
     _preparar_widgets(doc)
     for pagina in doc:
         hoja = pagina.rect
-        giro = pagina.rotation_matrix
+        a_la_vista = _a_la_vista(pagina)
         # MuPDF puede enlazar los widgets sueltos que no estan en la lista de campos.
         w = m.pdf_first_widget(pagina.this if isinstance(pagina.this, m.PdfPage) else m.pdf_page_from_fz_page(pagina.this))
         while w.m_internal:
@@ -237,8 +237,8 @@ def _leer(doc: fitz.Document) -> list[_Campo]:
                 continue
             r = m.pdf_dict_gets(objeto, "Rect")
             x0, y0, x1, y1 = (m.pdf_to_real(m.pdf_array_get(r, i)) for i in range(4))
-            caja = fitz.Rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)) * pagina.transformation_matrix
-            caja = (caja * giro if not _incluye_giro(pagina) else caja).normalize()
+            caja = fitz.Rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)) * a_la_vista
+            caja = caja.normalize()
             if caja.is_empty or not caja.intersects(hoja):
                 continue
             duenio, nombre = _con_nombre(objeto)
@@ -252,13 +252,13 @@ def _leer(doc: fitz.Document) -> list[_Campo]:
     return list(campos.values())
 
 
-def _incluye_giro(pagina: fitz.Page) -> bool:
-    """La matriz de una hoja girada ya lleva el giro en unas versiones de la
-    biblioteca y en otras no: se mira donde cae la esquina."""
-    if pagina.rotation % 360 == 0:
-        return True
-    a = pagina.transformation_matrix
-    return bool(pagina.rotation % 180) and abs(a.a) < 1e-6 or pagina.rotation % 360 == 180 and a.a < 0
+def _a_la_vista(pagina: fitz.Page) -> fitz.Matrix:
+    """De las coordenadas del PDF a la hoja como se ve: con su giro, su recorte y su
+    unidad. Las matrices que da PyMuPDF no cuentan con la unidad si hay giro."""
+    interna = pagina.this if isinstance(pagina.this, m.PdfPage) else m.pdf_page_from_fz_page(pagina.this)
+    ctm = m.FzMatrix()
+    m.pdf_page_transform(interna, m.FzRect(), ctm)
+    return fitz.Matrix(ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f)
 
 
 def _firmado(doc: fitz.Document) -> bool:

@@ -109,6 +109,21 @@ class TestLeerCampos:
         assert [p["x"] * 600, p["y"] * 800, p["w"] * 600, p["h"] * 800] == pytest.approx([50, 78, 250, 22], abs=1.5)
         assert r["hojas"] == [[600, 800]] and not r["firmado"] and not r["xfa"]
 
+    @pytest.mark.parametrize("giro", [0, 90, 180, 270])
+    def test_unidad_mayor(self, campos, giro):
+        """Con /UserUnit la hoja mide mas, pero cada campo sigue en su sitio."""
+        def partes(unidad):
+            doc = fitz.open(stream=_formulario())
+            doc[0].set_rotation(giro)
+            if unidad:
+                doc.xref_set_key(doc[0].xref, "UserUnit", unidad)
+            return [p for c in campos(doc.tobytes())["campos"] for p in c["partes"]]
+
+        una, doble = partes(None), partes("2")
+        assert len(una) == len(doble) > 3
+        for a, b in zip(una, doble):
+            assert all(abs(a[k] - b[k]) < 1e-3 for k in "xywh")
+
     @pytest.mark.parametrize("giro", [90, 180, 270])
     def test_hoja_girada(self, campos, giro):
         doc = fitz.open(stream=_formulario())

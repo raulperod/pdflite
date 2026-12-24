@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
@@ -119,8 +120,25 @@ describe('Reconocer texto', () => {
     }
     await abrir()
     fireEvent.click(boton('Reconocer el texto'))
-    expect(await screen.findByText(/En la página 2 no se encontró texto/)).toBeInTheDocument()
+    expect(await screen.findByText(/No se pudo leer la página 2/)).toBeInTheDocument()
+    expect(screen.queryByText(/no se encontró texto/)).toBeNull()
     expect((await enviado()).map((p) => p.pagina)).toEqual([1, 3])
+
+    // Se puede volver a intentar solo con ella.
+    alLeer = (n) => ({ paginas: n.map((p) => leida(p)) })
+    fireEvent.click(boton('Volver a intentarlo'))
+    await waitFor(() => expect(enviarYDescargar).toHaveBeenCalledTimes(2))
+    expect(pedidas().at(-1)).toBe('2')
+    expect((await enviado()).map((p) => p.pagina).sort()).toEqual([1, 2, 3])
+    await waitFor(() => expect(screen.queryByText(/No se pudo leer/)).toBeNull())
+  })
+
+  it('una hoja que el servidor da por ilegible también se dice y se puede repetir', async () => {
+    alLeer = (n) => ({ paginas: n.map((p) => (p === 2 ? { ...leida(p, ''), fallo: true } : leida(p, p === 3 ? '' : 'hola'))) })
+    await abrir()
+    fireEvent.click(boton('Reconocer el texto'))
+    expect(await screen.findByText(/No se pudo leer la página 2/)).toBeInTheDocument()
+    expect(screen.getByText(/En la página 3 no se encontró texto/)).toBeInTheDocument()
   })
 
   it('si todas fallan no insiste hasta el final', async () => {
@@ -129,6 +147,24 @@ describe('Reconocer texto', () => {
     fireEvent.click(boton('Reconocer el texto'))
     await screen.findByText('El archivo tardó demasiado')
     expect(pedidas()).toHaveLength(3)
+
+    alLeer = (n) => ({ paginas: n.map((p) => leida(p)) })
+    fireEvent.click(boton('Seguir con las 8 que faltan'))
+    await screen.findByText(/una palabra mal leída/i)
+    expect((await enviado())).toHaveLength(8)
+  })
+
+  it('lo leído y sin entregar no se pierde al abrir otras herramientas', async () => {
+    alLeer = (n) => {
+      if (n[0] === 1) return { paginas: [leida(1)] }
+      throw falla('No hay conexión')
+    }
+    await abrir()
+    fireEvent.click(boton('Reconocer el texto'))
+    await screen.findByText('No hay conexión')
+    expect(marcar).toHaveBeenLastCalledWith('reconocer', true) // sigue montada
+    fireEvent.click(boton('Cambiar archivo'))
+    await waitFor(() => expect(marcar).toHaveBeenLastCalledWith('reconocer', false))
   })
 
   it('si no hay nada que leer en las imágenes lo dice', async () => {
@@ -162,6 +198,14 @@ describe('Reconocer texto', () => {
     expect(enviarYDescargar.mock.lastCall[1].get('contrasena')).toBe('abc')
   })
 
+  it('abre el PDF que llega de Tachar aunque se monte dos veces', async () => {
+    revision = { numero_paginas: 1, escaneadas: [1], firmado: false, restringido: false }
+    let pendiente = pdf()
+    const tomarPendiente = () => { const p = pendiente; pendiente = null; return p }
+    render(<StrictMode><TrabajosProvider tomarPendiente={tomarPendiente}><Reconocer /></TrabajosProvider></StrictMode>)
+    expect(await screen.findByRole('button', { name: 'Reconocer el texto' })).toBeInTheDocument()
+  })
+
   it('al salir corta la petición', async () => {
     let senal
     alLeer = (_, opciones) => { senal = opciones.signal; return new Promise(() => {}) }
@@ -169,6 +213,6 @@ describe('Reconocer texto', () => {
     fireEvent.click(boton('Reconocer el texto'))
     await waitFor(() => expect(senal).toBeTruthy())
     unmount()
-    expect(senal.aborted).toBe(true)
+    await waitFor(() => expect(senal.aborted).toBe(true))
   })
 })

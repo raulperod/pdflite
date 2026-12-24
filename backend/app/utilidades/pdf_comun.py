@@ -118,6 +118,30 @@ def abrir_documento(datos: bytes, ajustes: Ajustes, contrasena: str | None = Non
     return doc
 
 
+def matriz_de_giro(pagina: fitz.Page) -> fitz.Matrix:
+    """De la hoja sin girar a como se ve. La rotation_matrix de PyMuPDF no cuenta con
+    /UserUnit y manda lo de esas hojas a otro sitio."""
+    ancho, alto = pagina.rect.width, pagina.rect.height
+    return {
+        90: fitz.Matrix(0, 1, -1, 0, ancho, 0),
+        180: fitz.Matrix(-1, 0, 0, -1, ancho, alto),
+        270: fitz.Matrix(0, -1, 1, 0, 0, alto),
+    }.get(pagina.rotation, fitz.Matrix(1, 0, 0, 1, 0, 0))
+
+
+def es_escaneo(pagina: fitz.Page) -> bool:
+    """Lo que se lee en la hoja es una imagen. Un folio o un sello encima no la
+    convierten en texto; el texto invisible, si: ya se reconocio."""
+    hoja = pagina.rect
+    lineas = [li for b in pagina.get_text("dict", flags=0)["blocks"] for li in b.get("lines", ())]
+    # Por letras y no por cajas: la de una marca de agua en diagonal cubre media hoja.
+    if sum(0.5 * t["size"] ** 2 * len(t["text"].strip()) for li in lineas for t in li["spans"]) > 0.08 * abs(hoja):
+        return False
+    # Puede ir en tiras o en mosaico.
+    tapada = sum(abs(fitz.Rect(i["bbox"]) & hoja) for i in pagina.get_image_info())
+    return tapada >= abs(hoja) / 2 and not any(t["type"] == 3 for t in pagina.get_texttrace())
+
+
 def escribir_a_bytes(escritor: PdfWriter) -> bytes:
     """Serializa un PdfWriter a bytes."""
     buffer = io.BytesIO()

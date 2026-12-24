@@ -66,6 +66,21 @@ def pedir(cliente):
     return _pedir
 
 
+@pytest.mark.parametrize("giro", [0, 90, 180, 270])
+def test_unidad_mayor(pedir, buscar, giro):
+    """/UserUnit en una hoja girada: ni la busqueda ni la zona se van a otro sitio."""
+    doc = fitz.open(stream=_pdf("Ana Ruiz vive aqui", "Pedro Sosa tambien"), filetype="pdf")
+    doc.xref_set_key(doc[0].xref, "UserUnit", "2")
+    doc[0].set_rotation(giro)
+    datos = doc.tobytes()
+    zonas = buscar(datos, "Ana Ruiz")["zonas"]
+    sin_unidad = buscar(_pdf("Ana Ruiz vive aqui", "Pedro Sosa tambien", giro=giro), "Ana Ruiz")["zonas"]
+    assert zonas[0] == pytest.approx(sin_unidad[0], abs=1e-3)
+    r = pedir(datos, zonas=zonas)
+    assert r.status_code == 200, r.text
+    assert "".join(_textos(r.content)).split() == "vive aqui Pedro Sosa tambien".split()
+
+
 @pytest.fixture
 def buscar(cliente):
     def _buscar(datos, texto, **mas):

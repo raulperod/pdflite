@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
@@ -63,6 +64,14 @@ describe('Tachar', () => {
     expect(zonas).toEqual([[2, 0.1, 0.1, expect.closeTo(0.4, 5), expect.closeTo(0.4, 5)]])
   })
 
+  it('abre el PDF que llega de otra herramienta aunque se monte dos veces', async () => {
+    servidor(4)
+    let pendiente = pdf()
+    const tomarPendiente = () => { const p = pendiente; pendiente = null; return p }
+    render(<StrictMode><TrabajosProvider tomarPendiente={tomarPendiente}><Tachar /></TrabajosProvider></StrictMode>)
+    expect(await screen.findByAltText('Página 1')).toBeInTheDocument()
+  })
+
   it('ofrece reconocer el texto de las páginas que son imagen', async () => {
     servidor(4)
     const seguirCon = vi.fn()
@@ -70,6 +79,9 @@ describe('Tachar', () => {
     fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [pdf()] } })
     await screen.findByAltText('Página 1')
     await buscar('Ana')
+    expect(screen.queryByText(/marcas hechas a mano/)).toBeNull()
+    fireEvent.click(boton('Añadir una zona en el centro'))
+    expect(screen.getByText(/marcas hechas a mano no pasan al PDF reconocido/)).toBeInTheDocument()
     fireEvent.click(boton('Reconocer su texto'))
     expect(seguirCon).toHaveBeenCalledWith('reconocer', expect.objectContaining({ nombre: 'caso.pdf', blob: expect.any(File) }))
   })
@@ -90,7 +102,7 @@ describe('Tachar', () => {
     await buscar('Ana')
     expect(screen.getByText(/2 veces en 2 páginas/)).toBeInTheDocument()
     expect(screen.getByText(/3 más dentro de otras palabras/)).toBeInTheDocument()
-    expect(screen.getByText(/página 4 es solo imagen/i)).toBeInTheDocument()
+    expect(screen.getByText(/página 4 es un escaneo/i)).toBeInTheDocument()
     fireEvent.click(boton('Tachar 2 zonas'))
     await waitFor(() => expect(enviarYDescargar).toHaveBeenCalled())
     expect(marcas()).toEqual({ zonas: [], palabras: [{ texto: 'Ana', dentro: false }] })

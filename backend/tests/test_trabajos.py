@@ -77,6 +77,20 @@ def test_agota_el_tiempo():
     assert time.monotonic() - t0 < 5 and _sin_hijos()
 
 
+def test_quien_empezo_tarde_por_esperar_turno_puede_repetir():
+    """Con el plazo entero quiza habria acabado: se dice que habia cola."""
+
+    async def caso():
+        ejecutor = Ejecutor(1, 1, 5)
+        primera = asyncio.create_task(ejecutor.ejecutar(dormir, 1.5))
+        await asyncio.sleep(0.05)
+        with pytest.raises(ServicioOcupado):
+            await ejecutor.ejecutar(dormir, 60)
+        assert await primera == 1.5
+
+    asyncio.run(caso())
+
+
 def test_agotar_el_plazo_esperando_turno_no_culpa_al_archivo():
     """La espera cuenta para el plazo, pero quien no llego a empezar no es lento:
     el servidor estaba ocupado."""

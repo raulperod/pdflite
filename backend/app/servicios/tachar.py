@@ -25,7 +25,7 @@ from pypdf.generic import ArrayObject, ByteStringObject, DictionaryObject, Indir
 from ..config import Ajustes
 from ..modelos.esquemas import RespuestaBusqueda
 from ..utilidades.errores import ArchivoInvalido, ParametroInvalido
-from ..utilidades.pdf_comun import _datos_pagina, _podar_formas, _sin_repetidas, abrir_documento, copiar_documento, escribir_a_bytes
+from ..utilidades.pdf_comun import _datos_pagina, _podar_formas, _sin_repetidas, abrir_documento, copiar_documento, es_escaneo, escribir_a_bytes, matriz_de_giro
 
 MAX_ZONAS = 5000
 MAX_PALABRAS = 30
@@ -52,6 +52,8 @@ class _Letra:
     centro: tuple[float, float]
     renglon: int
     recta: bool
+    torcida: bool = False  # el renglon va algo inclinado, como en un escaneo
+    visible: bool = True
 
 
 def _letras(pagina: fitz.Page) -> list[_Letra]:
@@ -73,9 +75,12 @@ def _leer_letras(pagina: fitz.Page, banderas: int) -> list[_Letra]:
     for bloque in pagina.get_text("rawdict", flags=banderas)["blocks"]:
         for linea in bloque.get("lines", ()):
             renglon += 1
-            recta = abs(linea["dir"][1]) < 0.01 and linea["dir"][0] > 0
+            dx, dy = linea["dir"]
+            recta = abs(dy) < 0.01 and dx > 0
+            torcida = 0.01 <= min(abs(dx), abs(dy)) <= 0.2
             for tramo in linea["spans"]:
                 alto = tramo["size"]
+                visible = tramo.get("alpha", 255) != 0
                 for c in tramo["chars"]:
                     x0, y0, x1, y1 = c["bbox"]
                     base = c["origin"][1]
@@ -83,11 +88,35 @@ def _leer_letras(pagina: fitz.Page, banderas: int) -> list[_Letra]:
                     # Salvo si no cuadra: letras volteadas o de medidas raras.
                     if recta and y0 - 0.3 * alto <= arriba and abajo <= y1 + 0.3 * alto and abajo - arriba >= 0.3 * (y1 - y0):
                         y0, y1 = arriba, abajo
+                    elif not recta and (torcida or min(abs(dx), abs(dy)) < 0.01):
+                        x0, y0, x1, y1 = _ajustar(c, tramo, dx, dy)
                     x1, y1 = max(x1, x0 + 0.05), max(y1, y0 + 0.05)
                     caja = (x0, y0, x1, y1)
                     centro = ((x0 + x1) / 2, (y0 + y1) / 2)
-                    letras.append(_Letra(c["c"], caja, centro, renglon, recta))
+                    letras.append(_Letra(c["c"], caja, centro, renglon, recta, torcida, visible))
     return letras
+
+
+def _ajustar(letra: dict, tramo: dict, dx: float, dy: float) -> _Caja:
+    """Lo mismo que en un renglon recto, en la direccion en la que va este: de lado,
+    del reves o algo torcido."""
+    x0, y0, x1, y1 = letra["bbox"]
+    alto = tramo["size"]
+    fuente = alto * (tramo["ascender"] - tramo["descender"])
+    if abs(dx) > abs(dy):
+        avance = (x1 - x0 - fuente * abs(dy)) / abs(dx)
+    else:
+        avance = (y1 - y0 - fuente * abs(dx)) / abs(dy)
+    ox, oy = letra["origin"]
+    xs, ys = [], []
+    for largo in (0, max(avance, 0)):
+        for sube in (0.75 * alto, -0.22 * alto):  # hacia arriba es (dy, -dx)
+            xs.append(ox + largo * dx + sube * dy)
+            ys.append(oy + largo * dy - sube * dx)
+    a = min(xs), min(ys), max(xs), max(ys)
+    # Salvo si no cuadra: letras volteadas o de medidas raras.
+    cabe = a[0] >= x0 - 0.3 * alto and a[1] >= y0 - 0.3 * alto and a[2] <= x1 + 0.3 * alto and a[3] <= y1 + 0.3 * alto
+    return a if cabe and avance > 0 else (x0, y0, x1, y1)
 
 
 def _plegar(texto: str) -> str:
@@ -134,7 +163,20 @@ class Palabra:
                 quien.append(None)
             partes.append(letra.texto)
             quien.append(letra)
-        return [[x for x in quien[a:b] if x is not None and x.texto.strip()] for a, b in self._tramos(partes)]
+
+        def sigue(i: int) -> bool:
+            return 0 <= i < len(quien) and quien[i] is not None and not quien[i].visible and bool(quien[i].texto.strip())
+
+        halladas = []
+        for a, b in self._tramos(partes):
+            # El texto invisible de un escaneo solo dice donde esta la palabra entera:
+            # el sitio de cada letra es aproximado y asomaria parte de lo tachado.
+            while sigue(a) and sigue(a - 1):
+                a -= 1
+            while sigue(b - 1) and sigue(b):
+                b += 1
+            halladas.append([x for x in quien[a:b] if x is not None and x.texto.strip()])
+        return halladas
 
     def veces_en(self, texto: str) -> int:
         return len(self._tramos(list(texto)))
@@ -147,12 +189,25 @@ class Palabra:
 
 
 def _cajas(aparicion: list[_Letra]) -> list[fitz.Rect]:
-    """Una caja por renglon."""
-    por_renglon: dict[int, fitz.Rect] = {}
+    """Una caja por renglon; si va torcido, varias en escalera: una sola pisaria los
+    renglones de al lado."""
+    cajas: list[fitz.Rect] = []
+    renglon = None
     for letra in aparicion:
-        previa = por_renglon.get(letra.renglon)
-        por_renglon[letra.renglon] = fitz.Rect(letra.caja) if previa is None else previa | letra.caja
-    return list(por_renglon.values())
+        caja = fitz.Rect(letra.caja)
+        junta = cajas[-1] | caja if cajas and letra.renglon == renglon else None
+        if junta is not None and letra.torcida:
+            # A lo ancho del renglon crece lo justo.
+            de_pie = junta.height > junta.width
+            crece = junta.width / caja.width if de_pie else junta.height / caja.height
+            if crece > 1.15:
+                junta = None
+        if junta is None:
+            cajas.append(caja)
+        else:
+            cajas[-1] = junta
+        renglon = letra.renglon
+    return cajas
 
 
 def buscar_texto(
@@ -169,12 +224,14 @@ def buscar_texto(
                 if pagina.get_images():
                     sin_texto.append(n)
                 continue
+            if es_escaneo(pagina):  # con un folio o un sello, que si se busca
+                sin_texto.append(n)
             apariciones = palabra.en_letras(letras)
             veces += len(apariciones)
             todas += len(suelta.en_letras(letras))
             hoja = pagina.rect
             for caja in (c for a in apariciones for c in _cajas(a)):
-                r = (caja * pagina.rotation_matrix).normalize() & hoja
+                r = (caja * matriz_de_giro(pagina)).normalize() & hoja
                 if r.is_empty:
                     continue
                 zonas.append([n, r.x0 / hoja.width, r.y0 / hoja.height, r.width / hoja.width, r.height / hoja.height])
@@ -280,7 +337,7 @@ def _a_coordenadas(doc: fitz.Document, zonas) -> dict[int, list[fitz.Rect]]:
         pagina = doc[n - 1]
         w, h, giro = pagina.rect.width, pagina.rect.height, pagina.rotation
         r = fitz.Rect(x * w, y * h, (x + ancho) * w, (y + alto) * h)
-        r = (r * pagina.derotation_matrix).normalize()
+        r = (r * ~matriz_de_giro(pagina)).normalize()
         pagina.set_rotation(0)  # la matriz de una hoja girada incluye el giro
         r = r * ~pagina.transformation_matrix
         pagina.set_rotation(giro)
