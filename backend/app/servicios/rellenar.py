@@ -121,7 +121,8 @@ class _Campo:
         if self.tipo == "texto":
             return _texto(v)
         estados = self.estados
-        puestos = {_nombre(m.pdf_dict_gets(p.objeto, "AS")) for p in self.partes} | {_nombre(v)}
+        # Vale lo que se ve; el valor, solo si ninguna dice como se ve.
+        puestos = {_nombre(m.pdf_dict_gets(p.objeto, "AS")) for p in self.partes} - {""} or {_nombre(v)}
         return next((str(i) for i, e in enumerate(estados) if e in puestos), "")
 
 

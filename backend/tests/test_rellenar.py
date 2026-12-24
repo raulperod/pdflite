@@ -360,6 +360,13 @@ class TestFormulariosRaros:
         r = rellenar(doc.tobytes(), fijar=False, campos={"acepto": c["partes"][0]["estado"]})
         assert next(c for c in campos(r.content)["campos"] if c["nombre"] == "acepto")["valor"]
 
+    def test_casilla_que_se_contradice(self, campos):
+        """Vale lo que se ve (/AS), no lo que dice el valor."""
+        def leer(**claves):
+            return next(c for c in campos(_con("acepto", **claves).tobytes())["campos"] if c["nombre"] == "acepto")["valor"]
+
+        assert leer(V="/Yes", AS="/Off") == "" and leer(V="/Off", AS="/Yes") == "0" and leer(V="/Yes", AS="null") == "0"
+
     @pytest.mark.parametrize("marca", ["2", "32", "36", "capa"])
     def test_lo_oculto_no_aparece_al_fijar(self, campos, rellenar, marca):
         doc = _con("nombre", V="(SECRETO)", AP="null", **({} if marca == "capa" else {"F": marca}))
