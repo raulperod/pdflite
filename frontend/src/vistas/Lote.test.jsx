@@ -268,6 +268,72 @@ describe('Lote', () => {
     })
   })
 
+  it('un archivo que cambió en el disco se marca y no detiene a los demás', async () => {
+    const { container } = await abrir('comprimir', ['a.pdf', 'b.pdf'])
+    // El navegador ya no deja leerlo.
+    const leer = vi.spyOn(Blob.prototype, 'arrayBuffer').mockRejectedValueOnce(new DOMException('', 'NotReadableError'))
+    fireEvent.click(boton('Comprimir 2 PDF'))
+    await waitFor(() => expect(container.querySelectorAll('.ficha-archivo--listo')).toHaveLength(1))
+    expect(fila(container, 'a.pdf')).toHaveTextContent(/cambió o ya no está/)
+    expect(enviados().map((fd) => fd.get('archivo').name)).toEqual(['b.pdf'])
+    leer.mockRestore()
+  })
+
+  it('Intro en la contraseña de una fila la comprueba, sin empezar el lote', async () => {
+    servidor({ info: (n, clave) => (n === 'b.pdf' && clave !== 'x' ? { cifrado: true, pide_contrasena: true, numero_paginas: null } : {}) })
+    await abrir('comprimir', ['a.pdf', 'b.pdf'])
+    const campo = screen.getByLabelText('Contraseña de b.pdf')
+    fireEvent.change(campo, { target: { value: 'x' } })
+    expect(fireEvent.keyDown(campo, { key: 'Enter' })).toBe(false) // no envía el formulario
+    expect(await screen.findByRole('button', { name: 'Comprimir 2 PDF' })).toBeEnabled()
+    expect(enviados()).toHaveLength(0)
+  })
+
+  it('un reintento sin nada nuevo no repite el apunte en «Tus resultados»', async () => {
+    servidor({ proceso: (n) => (n === 'c.pdf' ? error('No se pudo.') : {}) })
+    const { container } = await abrir('comprimir', ['a.pdf', 'b.pdf', 'c.pdf'])
+    fireEvent.click(boton('Comprimir 3 PDF'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar 1 PDF' }))
+    await waitFor(() => expect(enviados()).toHaveLength(4))
+    await screen.findByRole('button', { name: 'Reintentar 1 PDF' })
+    expect(container.querySelectorAll('.albaran')).toHaveLength(1)
+  })
+
+  it('quitar uno mientras se arma el ZIP no deja guardado el ZIP viejo', async () => {
+    const { container } = await abrir('comprimir', ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf'])
+    fireEvent.click(boton('Comprimir 4 PDF'))
+    await screen.findByRole('button', { name: 'Descargar todo (ZIP)' })
+    fireEvent.click(boton('Quitar a.pdf'))
+    let soltar
+    vi.spyOn(Blob.prototype, 'arrayBuffer').mockImplementationOnce(() => new Promise((r) => { soltar = () => r(new ArrayBuffer(0)) }))
+    fireEvent.click(boton('Descargar todo (ZIP)'))
+    fireEvent.click(boton('Quitar b.pdf'))
+    await act(async () => soltar())
+    await waitFor(() => expect(descargarBlob).toHaveBeenCalledTimes(1))
+    fireEvent.click(boton('Descargar todo (ZIP)'))
+    await waitFor(() => expect(descargarBlob).toHaveBeenCalledTimes(2))
+    expect(descargarBlob.mock.calls[1][1]).toBe('comprimir_2_archivos.zip')
+    expect(container.querySelectorAll('.ficha-archivo')).toHaveLength(2)
+    vi.restoreAllMocks()
+  })
+
+  it('el foco va a «Detener» y no se lo quita a quien ya está en otro sitio', async () => {
+    const soltar = []
+    servidor({ proceso: (n) => new Promise((r) => soltar.push(() => r({ blob: new Blob([n]), nombre: n, tipo: 'application/pdf' }))) })
+    await abrir('comprimir', ['a.pdf', 'b.pdf'])
+    fireEvent.click(boton('Comprimir 2 PDF'))
+    expect(boton('Detener')).toHaveFocus()
+    const fuera = document.body.appendChild(document.createElement('input'))
+    fuera.focus()
+    for (const i of [0, 1]) {
+      await waitFor(() => expect(soltar).toHaveLength(i + 1))
+      await act(async () => soltar[i]())
+    }
+    await screen.findByRole('button', { name: 'Descargar todo (ZIP)' })
+    expect(fuera).toHaveFocus()
+    fuera.remove()
+  })
+
   it('más de 30 archivos: se quedan los primeros y se avisa', async () => {
     const nombres = Array.from({ length: 32 }, (_, i) => `${i}.pdf`)
     const herramienta = buscarHerramienta('comprimir')

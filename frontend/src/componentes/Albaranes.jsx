@@ -21,6 +21,7 @@ export default function Albaranes() {
               <span className="albaran__datos">
                 {t.herramienta} · {resumenResultado(t, t.herramientaId === 'comprimir')}
               </span>
+              {t.aviso && <span className="albaran__datos">{t.aviso}</span>}
               <span className="albaran__acciones">
                 <button
                   type="button"

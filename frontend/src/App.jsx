@@ -61,6 +61,11 @@ export default function App() {
     pendienteRef.current = null
     return pendiente.archivo
   }, [])
+  // Con un lote a medias siguen montadas aunque se abran otras.
+  const [enMarcha, setEnMarcha] = useState([])
+  const marcarEnMarcha = useCallback((id, si) => {
+    setEnMarcha((prev) => (si ? [...prev.filter((x) => x !== id), id] : prev.filter((x) => x !== id)))
+  }, [])
   const bufferRef = useRef({ digitos: '', temporizador: null })
 
   useEffect(() => {
@@ -185,11 +190,12 @@ export default function App() {
     }
   }
 
-  // Herramientas montadas: la abierta y la apartada (oculta) para poder volver.
-  const montadas = [activa, apartada].filter(Boolean)
+  // Herramientas montadas: la abierta, la apartada (oculta) para poder volver y
+  // las que tienen un lote en marcha.
+  const montadas = [...new Set([activa, apartada, ...enMarcha.map(buscarHerramienta)].filter(Boolean))]
 
   return (
-    <TrabajosProvider herramientaActual={activa} seguirCon={seguirCon} tomarPendiente={tomarPendiente} entregas={entregas} maxArchivos={limites?.max_archivos}>
+    <TrabajosProvider herramientaActual={activa} seguirCon={seguirCon} tomarPendiente={tomarPendiente} entregas={entregas} maxArchivos={limites?.max_archivos} enMarcha={enMarcha} marcarEnMarcha={marcarEnMarcha}>
       <div className={`app ${activa ? 'app--trabajando' : ''}`}>
         <a className="saltar" href="#banco">Saltar al área de trabajo</a>
         <header className="placa">
@@ -262,7 +268,7 @@ export default function App() {
                 <button type="button" ref={volverRef} className="boton boton--secundario" onClick={() => tomar(apartada.id)}>
                   Volver a abrirla
                 </button>
-                <button type="button" className="boton boton--texto" onClick={() => setApartadaId(null)}>
+                <button type="button" className="boton boton--texto" onClick={() => { marcarEnMarcha(apartada.id, false); setApartadaId(null) }}>
                   Descartar
                 </button>
               </div>

@@ -8,7 +8,7 @@ import Icono from './Icono.jsx'
 const DESTINOS = HERRAMIENTAS.filter((h) => h.id !== 'desde-imagenes').sort((a, b) => a.numero - b.numero)
 
 export default function SeguirCon({ resultado, className = 'boton boton--secundario', texto = 'Seguir con este PDF', etiqueta }) {
-  const { seguirCon } = useTrabajos()
+  const { seguirCon, enMarcha } = useTrabajos()
   const [abierto, setAbierto] = useState(false)
   const boton = useRef(null)
   const idLista = useId()
@@ -42,7 +42,8 @@ export default function SeguirCon({ resultado, className = 'boton boton--secunda
               <button
                 type="button"
                 className="seguir__destino"
-                aria-label={`Seguir en ${h.corto}`}
+                aria-label={`Seguir en ${h.corto}${enMarcha.includes(h.id) ? ' (ocupada con otros archivos)' : ''}`}
+                disabled={enMarcha.includes(h.id)}
                 onClick={() => {
                   setAbierto(false)
                   seguirCon(h.id, resultado)

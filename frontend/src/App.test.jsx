@@ -143,6 +143,70 @@ describe('App · atajos de teclado', () => {
   })
 })
 
+describe('App · un lote en marcha', () => {
+  const empezarLote = async () => {
+    const soltar = []
+    enviarJSON.mockReset().mockResolvedValue({ numero_paginas: 1, cifrado: false })
+    enviarYDescargar.mockReset().mockImplementation((_, fd) => new Promise((r) => {
+      soltar.push(() => r({ blob: pdf, nombre: fd.get('archivo').name, tipo: 'application/pdf' }))
+    }))
+    window.location.hash = '#comprimir'
+    const { container } = render(<App />)
+    fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [1, 2, 3].map((n) => new File(['x'], `${n}.pdf`)) } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Comprimir 3 PDF' }))
+    await vi.waitFor(() => expect(soltar).toHaveLength(1))
+    return { container, soltar }
+  }
+  const abrirCon = (key) => {
+    document.activeElement.blur() // con el foco en un boton del trabajo, los numeros no cambian de herramienta
+    fireEvent.keyDown(window, { key })
+  }
+  const terminar = async (soltar, desde, hasta) => {
+    for (let i = desde; i < hasta; i++) {
+      await vi.waitFor(() => expect(soltar).toHaveLength(i + 1))
+      await act(async () => soltar[i]())
+    }
+  }
+
+  it('sigue aunque se abran otras herramientas, y no se puede pisar', async () => {
+    const { container, soltar } = await empezarLote()
+    abrirCon('2')
+    expect(screen.getByRole('heading', { level: 1, name: 'Dividir PDF' })).toBeInTheDocument()
+    abrirCon('3')
+    expect(screen.getByRole('heading', { level: 1, name: /extraer/i })).toBeInTheDocument()
+    await terminar(soltar, 0, 3)
+    await vi.waitFor(() => expect(container.querySelector('.albaran')).toHaveTextContent('3 archivos en un ZIP'))
+  })
+
+  it('«Seguir en» no ofrece la herramienta ocupada', async () => {
+    await conResultado()
+    const { soltar } = await (async () => {
+      const soltar = []
+      enviarYDescargar.mockImplementation((_, fd) => new Promise((r) => {
+        soltar.push(() => r({ blob: pdf, nombre: fd.get('archivo').name, tipo: 'application/pdf' }))
+      }))
+      fireEvent.click(screen.getByRole('button', { name: 'Empezar de cero' }))
+      fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [1, 2].map((n) => new File(['x'], `${n}.pdf`)) } })
+      fireEvent.click(await screen.findByRole('button', { name: 'Comprimir 2 PDF' }))
+      await vi.waitFor(() => expect(soltar).toHaveLength(1))
+      return { soltar }
+    })()
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir con a_comprimido.pdf' }))
+    expect(screen.getByRole('button', { name: /^Seguir en Comprimir/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Seguir en Proteger' })).toBeEnabled()
+    await terminar(soltar, 0, 2)
+  })
+
+  it('«Descartar» sí lo detiene', async () => {
+    const { container, soltar } = await empezarLote()
+    abrirCon('2')
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }))
+    await act(async () => soltar[0]())
+    await vi.waitFor(() => expect(container.querySelector('.albaran')).toBeInTheDocument())
+    expect(soltar).toHaveLength(1)
+  })
+})
+
 describe('App · sesion caducada', () => {
   it('avisa una sola vez y ofrece volver a entrar', async () => {
     render(<App />)

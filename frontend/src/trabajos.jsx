@@ -10,6 +10,8 @@ const TrabajosContexto = createContext({
   seguirCon: null, // (idHerramienta, resultado): abrirla con ese PDF ya cargado
   tomarPendiente: () => null, // el PDF que espera a esa herramienta
   maxArchivos: 30, // limite del servidor
+  enMarcha: [], // herramientas con un lote a medias
+  marcarEnMarcha: () => {},
   entregas: 0, // cambia si llega un PDF a una herramienta que ya estaba abierta
 })
 
@@ -17,8 +19,10 @@ const TrabajosContexto = createContext({
 export const HerramientaContexto = createContext(null)
 
 let siguienteId = 0
+const NINGUNA = []
+const nada = () => {}
 
-export function TrabajosProvider({ herramientaActual, seguirCon = null, tomarPendiente = () => null, entregas = 0, maxArchivos = 30, children }) {
+export function TrabajosProvider({ herramientaActual, seguirCon = null, tomarPendiente = () => null, entregas = 0, maxArchivos = 30, enMarcha = NINGUNA, marcarEnMarcha = nada, children }) {
   const [trabajos, setTrabajos] = useState([])
 
   const registrar = useCallback(
@@ -45,8 +49,8 @@ export function TrabajosProvider({ herramientaActual, seguirCon = null, tomarPen
   }, [])
 
   const valor = useMemo(
-    () => ({ trabajos, registrar, marcarDescargado, herramientaActual, seguirCon, tomarPendiente, entregas, maxArchivos }),
-    [trabajos, registrar, marcarDescargado, herramientaActual, seguirCon, tomarPendiente, entregas, maxArchivos]
+    () => ({ trabajos, registrar, marcarDescargado, herramientaActual, seguirCon, tomarPendiente, entregas, maxArchivos, enMarcha, marcarEnMarcha }),
+    [trabajos, registrar, marcarDescargado, herramientaActual, seguirCon, tomarPendiente, entregas, maxArchivos, enMarcha, marcarEnMarcha]
   )
   return <TrabajosContexto.Provider value={valor}>{children}</TrabajosContexto.Provider>
 }

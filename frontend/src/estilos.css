@@ -345,7 +345,7 @@ select.control { appearance: none; background-image: linear-gradient(45deg, tran
 .seguir { grid-column: 1 / -1; }
 .seguir__lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
 .seguir__destino { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--banco-borde); background: var(--hoja); color: var(--tinta); font: 600 16px var(--texto); text-align: left; }
-.seguir__destino:hover { border-color: var(--tinta); background: var(--trazo); }
+.seguir__destino:hover:not(:disabled) { border-color: var(--tinta); background: var(--trazo); }
 .seguir__destino svg { flex: none; width: 22px; height: 22px; fill: currentColor; }
 .resultado__aviso { margin: 6px 0 0; font-weight: 600; }
 .control-cantidad { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -572,6 +572,8 @@ select.control { appearance: none; background-image: linear-gradient(45deg, tran
 .aviso-sesion { position: sticky; top: 0; z-index: 20; }
 
 /* ---------------- Varios archivos a la vez ---------------- */
+.lote:focus { outline: none; }
+.seguir__destino:disabled { color: var(--apagado); background: var(--apagado-fondo); cursor: not-allowed; }
 .lote__opciones { min-width: 0; margin: 0; padding: 0; border: 0; }
 .lista-archivos--fija .reordenable__item { cursor: default; padding-left: 0; }
 .ficha-archivo--listo .ficha-archivo__estado .icono { fill: var(--hecho); }
@@ -579,3 +581,10 @@ select.control { appearance: none; background-image: linear-gradient(45deg, tran
 .ficha-archivo--error .ficha-archivo__estado { color: var(--corte-texto); font-weight: 600; }
 .ficha-archivo--omitido .ficha-archivo__nombre { color: var(--tinta-2); }
 .ficha-archivo__aviso { font-size: 15px; font-weight: 600; }
+@media (max-width: 700px) {
+  /* El nombre ocupa la fila; descargar y mover, debajo */
+  .lista-archivos .reordenable__item { flex-wrap: wrap; row-gap: 4px; }
+  .lista-archivos .ficha-archivo { flex: 1 0 100%; flex-wrap: wrap; row-gap: 0; }
+  .lista-archivos .ficha-archivo .albaran__descargar { order: 3; flex: 0 0 calc(100% - 54px); margin-left: 54px; text-align: left; }
+  .lista-archivos .mover { margin-left: auto; }
+}
