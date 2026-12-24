@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import SubirArchivos from '../componentes/SubirArchivos.jsx'
-import ArchivoElegido from '../componentes/ArchivoElegido.jsx'
-import Cargando from '../componentes/Cargando.jsx'
-import Alerta from '../componentes/Alerta.jsx'
-import CampoClave from '../componentes/CampoClave.jsx'
+import SubirArchivos from '../componentes/SubirArchivos'
+import ArchivoElegido from '../componentes/ArchivoElegido'
+import Cargando from '../componentes/Cargando'
+import Alerta from '../componentes/Alerta'
+import CampoClave from '../componentes/CampoClave'
 import { enviarJSON } from '../api'
-import { fechaLegible, tamanoLegible } from '../logica/formato.js'
+import { fechaLegible, tamanoLegible } from '../logica/formato'
 
 function Fila({ etiqueta, valor }) {
   return (

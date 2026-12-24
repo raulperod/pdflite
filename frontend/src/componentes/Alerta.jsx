@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import Icono from './Icono.jsx'
+import Icono from './Icono'
 
 // Aviso de error, exito o informacion. Un error nuevo recibe el foco: quien usa
 // teclado o lector de pantalla no se queda perdido cuando el boton que pulso desaparece.

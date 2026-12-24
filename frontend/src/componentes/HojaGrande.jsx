@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import Alerta from './Alerta.jsx'
-import Cargando from './Cargando.jsx'
-import Icono from './Icono.jsx'
+import Alerta from './Alerta'
+import Cargando from './Cargando'
+import Icono from './Icono'
 
 // La hoja que se esta viendo (o su espera, o su error) y los botones para pasar
 // de una a otra. `doc` es lo que devuelve usePaginas.

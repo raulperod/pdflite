@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import Icono from './Icono.jsx'
-import { HerramientaContexto, useTrabajos } from '../trabajos.jsx'
+import Icono from './Icono'
+import { HerramientaContexto, useTrabajos } from '../trabajos'
 
 // Zona de subida con arrastrar y soltar (drag & drop) + selector de archivos.
 // Controlado: informa de los File seleccionados via onSeleccion.

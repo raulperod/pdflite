@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Tablero from './componentes/Tablero.jsx'
-import VistaHerramienta from './componentes/VistaHerramienta.jsx'
-import Albaranes from './componentes/Albaranes.jsx'
-import Alerta from './componentes/Alerta.jsx'
-import InstalarApp from './componentes/InstalarApp.jsx'
-import { HERRAMIENTAS, buscarHerramienta, buscarPorNumero, coincideHerramienta } from './herramientas.js'
-import { TrabajosProvider } from './trabajos.jsx'
+import Tablero from './componentes/Tablero'
+import VistaHerramienta from './componentes/VistaHerramienta'
+import Albaranes from './componentes/Albaranes'
+import Alerta from './componentes/Alerta'
+import InstalarApp from './componentes/InstalarApp'
+import { HERRAMIENTAS, buscarHerramienta, buscarPorNumero, coincideHerramienta } from './herramientas'
+import { TrabajosProvider } from './trabajos'
 import { obtenerLimites } from './api'
 
 function escribiendo(el) {

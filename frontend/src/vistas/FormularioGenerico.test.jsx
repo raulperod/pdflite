@@ -3,8 +3,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 import { enviarJSON, enviarYDescargar } from '../api'
-import FormularioGenerico from './FormularioGenerico.jsx'
-import { buscarHerramienta } from '../herramientas.js'
+import FormularioGenerico from './FormularioGenerico'
+import { buscarHerramienta } from '../herramientas'
 
 const pdf = (nombre = 'factura.pdf') => new File([new Uint8Array([37, 80, 68, 70])], nombre, { type: 'application/pdf' })
 const ok = { blob: new Blob(['x']), nombre: 'r.pdf', tipo: 'application/pdf', origenBytes: 10 }

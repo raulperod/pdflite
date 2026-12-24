@@ -4,8 +4,8 @@ import { mensajePorEstado, esDireccionLocal, enviarJSON } from './api'
 const SESION = 'Tu sesión ha caducado o se perdió la conexión. Pulsa «Volver a entrar», arriba.'
 
 // Simula desde qué dirección se abrió la app y qué responde fetch.
-function simular(host, fetchFalso, protocol = 'https:') {
-  vi.spyOn(window, 'location', 'get').mockReturnValue({ hostname: host, protocol })
+function simular(host: string, fetchFalso: unknown, protocol = 'https:') {
+  vi.spyOn(window, 'location', 'get').mockReturnValue({ hostname: host, protocol } as Location)
   vi.stubGlobal('fetch', fetchFalso)
 }
 
@@ -63,7 +63,7 @@ describe('errores de red y de Cloudflare', () => {
     const aviso = vi.fn()
     window.addEventListener('pdflite:sesion', aviso)
     const corte = new AbortController()
-    simular('pdf.ejemplo.com', vi.fn((_, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))))
+    simular('pdf.ejemplo.com', vi.fn((_: string, { signal }: { signal: AbortSignal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))))
     const peticion = enviarJSON('reconocer', new FormData(), { signal: corte.signal })
     corte.abort()
     await expect(peticion).rejects.toMatchObject({ name: 'AbortError' })
@@ -79,7 +79,7 @@ describe('errores de red y de Cloudflare', () => {
 })
 
 describe('servidor ocupado', () => {
-  const responde = (estado, cuerpo) => vi.fn(() => Promise.resolve(new Response(JSON.stringify(cuerpo), { status: estado })))
+  const responde = (estado: number, cuerpo: unknown) => vi.fn(() => Promise.resolve(new Response(JSON.stringify(cuerpo), { status: estado })))
 
   it('distingue la cola llena de un PDF que falla', async () => {
     simular('pdf.ejemplo.com', responde(503, { error: 'Hay muchas tareas.', ocupado: true }))

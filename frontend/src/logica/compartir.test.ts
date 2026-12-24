@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { compartir, sePuedeCompartir } from './compartir.js'
+import type { Mock } from 'vitest'
+import { compartir, sePuedeCompartir } from './compartir'
 
 const resultado = { blob: new Blob(['x']), nombre: 'a.pdf', tipo: 'application/pdf' }
-function telefono({ tactil = true, canShare = () => true, share = vi.fn(() => Promise.resolve()) } = {}) {
+type Datos = { files: File[] }
+function telefono({ tactil = true, canShare = () => true, share = vi.fn(() => Promise.resolve()) }: { tactil?: boolean; canShare?: () => boolean; share?: (d: Datos) => Promise<void> } = {}) {
   vi.stubGlobal('matchMedia', () => ({ matches: tactil }))
   vi.stubGlobal('navigator', { canShare, share })
-  return share
+  return share as Mock<(d: Datos) => Promise<void>>
 }
 afterEach(() => vi.unstubAllGlobals())
 
@@ -24,9 +26,9 @@ describe('compartir', () => {
   it('comparte el archivo con su nombre y su tipo', async () => {
     const share = telefono()
     expect(await compartir(resultado)).toBe(true)
-    const [archivo] = share.mock.calls[0][0].files
-    expect(archivo.name).toBe('a.pdf')
-    expect(archivo.type).toBe('application/pdf')
+    const [archivo] = share.mock.calls[0]![0].files
+    expect(archivo!.name).toBe('a.pdf')
+    expect(archivo!.type).toBe('application/pdf')
   })
 
   it('cancelar no es un fallo, y no cuenta como guardado', async () => {

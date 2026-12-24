@@ -3,8 +3,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 import { enviarJSON, enviarYDescargar } from '../api'
-import Cortar from './Cortar.jsx'
-import { buscarHerramienta } from '../herramientas.js'
+import Cortar from './Cortar'
+import { buscarHerramienta } from '../herramientas'
 
 const mini = (n) => ({
   numero_paginas: n,

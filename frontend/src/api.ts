@@ -1,17 +1,33 @@
 // Capa de acceso a la API. Centraliza el envio de formularios multipart, el
 // manejo de errores (mensajes claros del backend) y la descarga de archivos.
 
+import type { ErrorApi } from './logica/errores'
+import type { Limites } from './tipos/servidor'
+
 const BASE = '/api/pdf'
 
+// Un archivo listo para descargar.
+export interface Resultado {
+  blob: Blob
+  nombre: string
+  tipo: string
+  paginas?: number | null
+  archivos?: number | null
+  origenBytes?: number | null
+  aviso?: string | null
+}
+
+interface OpcionesEnvio { signal?: AbortSignal }
+
 // Extrae el nombre de archivo de la cabecera Content-Disposition.
-function nombreDesdeCabecera(respuesta, porDefecto) {
+function nombreDesdeCabecera(respuesta: Response, porDefecto: string) {
   const cd = respuesta.headers.get('Content-Disposition') || ''
   const m = cd.match(/filename="?([^"]+)"?/i)
-  return m ? m[1] : porDefecto
+  return m ? m[1]! : porDefecto
 }
 
 // Mensaje en lenguaje llano cuando el servidor no explica el fallo.
-export function mensajePorEstado(estado) {
+export function mensajePorEstado(estado: number) {
   if (estado === 413) return 'El archivo es demasiado grande para este servidor. Prueba con uno más pequeño.'
   // 524: Cloudflare corta las respuestas que tardan mas de unos 100 s.
   if (estado === 524) return 'El archivo tardó demasiado en procesarse. Prueba con uno más pequeño o con menos páginas.'
@@ -24,7 +40,7 @@ export function mensajePorEstado(estado) {
 }
 
 // La app se abrio desde la red de la oficina (o el propio equipo), no desde fuera.
-export function esDireccionLocal(host) {
+export function esDireccionLocal(host: string) {
   const h = String(host).toLowerCase().replace(/^\[|\]$/g, '')
   // IPv6: bucle local, enlace local (fe80::) y direcciones privadas (fc00::/7).
   if (h.includes(':')) return h === '::1' || /^fe[89ab]/.test(h) || /^f[cd]/.test(h)
@@ -39,7 +55,7 @@ export function esDireccionLocal(host) {
 }
 
 // fetch que, si no hay conexion, lanza un error comprensible en vez de "Failed to fetch".
-async function pedir(url, opciones) {
+async function pedir(url: string, opciones?: RequestInit) {
   try {
     return await fetch(url, opciones)
   } catch (err) {
@@ -58,7 +74,7 @@ async function pedir(url, opciones) {
 }
 
 // Lanza un error con el mensaje del backend (JSON {error}) si la respuesta falla.
-async function lanzarSiError(respuesta) {
+async function lanzarSiError(respuesta: Response) {
   if (respuesta.ok) return
   let mensaje = mensajePorEstado(respuesta.status)
   let ocupado = false
@@ -77,7 +93,7 @@ async function lanzarSiError(respuesta) {
   } catch {
     // respuesta sin cuerpo JSON
   }
-  const error = new Error(mensaje)
+  const error: ErrorApi = new Error(mensaje)
   error.estado = respuesta.status
   // El servidor tiene demasiadas tareas: el archivo esta bien, vale reintentar.
   error.ocupado = ocupado
@@ -92,7 +108,7 @@ async function lanzarSiError(respuesta) {
 
 // POST multipart que devuelve un archivo binario (PDF / imagen / ZIP).
 // Devuelve { blob, nombre, tipo }.
-export async function enviarYDescargar(endpoint, formData, nombrePorDefecto = 'resultado', { signal } = {}) {
+export async function enviarYDescargar(endpoint: string, formData: FormData, nombrePorDefecto = 'resultado', { signal }: OpcionesEnvio = {}): Promise<Resultado> {
   const respuesta = await pedir(`${BASE}/${endpoint}`, {
     method: 'POST',
     body: formData,
@@ -116,7 +132,7 @@ export async function enviarYDescargar(endpoint, formData, nombrePorDefecto = 'r
 }
 
 // POST multipart que devuelve JSON.
-export async function enviarJSON(endpoint, formData, { signal } = {}) {
+export async function enviarJSON<T>(endpoint: string, formData: FormData, { signal }: OpcionesEnvio = {}): Promise<T> {
   const respuesta = await pedir(`${BASE}/${endpoint}`, {
     method: 'POST',
     body: formData,
@@ -127,7 +143,7 @@ export async function enviarJSON(endpoint, formData, { signal } = {}) {
 }
 
 // Dispara la descarga de un blob en el navegador.
-export function descargarBlob(blob, nombre) {
+export function descargarBlob(blob: Blob, nombre: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -139,7 +155,7 @@ export function descargarBlob(blob, nombre) {
 }
 
 // Consulta los limites configurados en el backend.
-export async function obtenerLimites() {
+export async function obtenerLimites(): Promise<Limites | null> {
   try {
     const r = await pedir('/api/limites')
     if (!r.ok) return null

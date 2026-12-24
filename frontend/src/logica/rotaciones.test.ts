@@ -5,7 +5,7 @@ import {
   hayRotaciones,
   describirGiro,
   normalizarAngulo,
-} from './rotaciones.js'
+} from './rotaciones'
 
 describe('normalizarAngulo', () => {
   it('suma y mantiene en [0,360)', () => {

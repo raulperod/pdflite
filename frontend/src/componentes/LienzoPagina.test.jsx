@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import LienzoPagina from './LienzoPagina.jsx'
+import LienzoPagina from './LienzoPagina'
 
 const pagina = { pagina: 2, ancho: 1000, alto: 1000, imagen: 'data:image/jpeg;base64,AA' }
 

@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
-import { HERRAMIENTAS } from '../herramientas.js'
-import { useTrabajos } from '../trabajos.jsx'
-import Icono from './Icono.jsx'
+import { HERRAMIENTAS } from '../herramientas'
+import { useTrabajos } from '../trabajos'
+import Icono from './Icono'
 
 // Abre otra herramienta con este resultado ya cargado, sin descargarlo antes.
 // Solo para PDF: un ZIP o una imagen no se pueden seguir trabajando aqui.

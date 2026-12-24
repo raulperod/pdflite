@@ -4,10 +4,10 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 import { descargarBlob, enviarJSON, enviarYDescargar } from '../api'
-import FormularioGenerico from './FormularioGenerico.jsx'
-import Albaranes from '../componentes/Albaranes.jsx'
-import { TrabajosProvider } from '../trabajos.jsx'
-import { HERRAMIENTAS, buscarHerramienta } from '../herramientas.js'
+import FormularioGenerico from './FormularioGenerico'
+import Albaranes from '../componentes/Albaranes'
+import { TrabajosProvider } from '../trabajos'
+import { HERRAMIENTAS, buscarHerramienta } from '../herramientas'
 
 const pdf = (nombre) => new File(['%PDF'], nombre, { type: 'application/pdf' })
 const elegir = (container, nombres) =>

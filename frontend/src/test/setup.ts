@@ -5,19 +5,21 @@ import '@testing-library/jest-dom'
 Blob.prototype.arrayBuffer ??= function () {
   return new Promise((resolve, reject) => {
     const lector = new FileReader()
-    lector.onload = () => resolve(lector.result)
+    lector.onload = () => resolve(lector.result as ArrayBuffer)
     lector.onerror = () => reject(lector.error)
     lector.readAsArrayBuffer(this)
   })
 }
 
 // Tampoco PointerEvent (dibujar con raton o dedo).
-globalThis.PointerEvent ??= class PointerEvent extends MouseEvent {
-  constructor(tipo, datos = {}) {
+class PunteroFalso extends MouseEvent {
+  pointerId: number
+  constructor(tipo: string, datos: PointerEventInit = {}) {
     super(tipo, datos)
     this.pointerId = datos.pointerId ?? 0
   }
 }
+globalThis.PointerEvent ??= PunteroFalso as unknown as typeof PointerEvent
 
 // jsdom no dibuja: sin esto avisa de cada lienzo.
 HTMLCanvasElement.prototype.getContext = () => null

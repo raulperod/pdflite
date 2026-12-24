@@ -1,6 +1,6 @@
-import Cargando from './Cargando.jsx'
-import Alerta from './Alerta.jsx'
-import CampoClave from './CampoClave.jsx'
+import Cargando from './Cargando'
+import Alerta from './Alerta'
+import CampoClave from './CampoClave'
 
 // Estado mientras se abre un PDF para ver sus paginas: cargando, contrasena
 // (solo si el PDF la necesita) o error con salida para elegir otro archivo.

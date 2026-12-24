@@ -2,12 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const publico = (ruta) => resolve(process.cwd(), 'public', ruta.replace(/^\//, ''))
-const manifiesto = JSON.parse(readFileSync(publico('app.webmanifest'), 'utf8'))
+interface Icono { src: string; sizes: string; purpose?: string }
+const publico = (ruta: string) => resolve(process.cwd(), 'public', ruta.replace(/^\//, ''))
+const manifiesto: { icons: Icono[] } = JSON.parse(readFileSync(publico('app.webmanifest'), 'utf8'))
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
 
 // Ancho y alto reales de un PNG (cabecera IHDR).
-function medidas(ruta) {
+function medidas(ruta: string) {
   const b = readFileSync(publico(ruta))
   expect(b.subarray(1, 4).toString()).toBe('PNG')
   return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`

@@ -3,7 +3,9 @@
 // la configuracion de campos del formulario. Las herramientas con interaccion
 // especial (reordenar, rotar, etc.) declaran `vista` con un componente propio.
 
-const POSICIONES = [
+import type { Herramienta, IdPanel, Opcion } from './tipos/herramientas'
+
+const POSICIONES: Opcion[] = [
   { valor: 'superior-izquierda', etiqueta: 'Superior izquierda' },
   { valor: 'superior-centro', etiqueta: 'Superior centro' },
   { valor: 'superior-derecha', etiqueta: 'Superior derecha' },
@@ -26,7 +28,7 @@ export const CATEGORIAS = [
   'Utilidad',
 ]
 
-export const HERRAMIENTAS = [
+export const HERRAMIENTAS: Herramienta[] = [
   // ---------------- Unir y crear ----------------
   {
     id: 'unir',
@@ -546,7 +548,7 @@ export const HERRAMIENTAS = [
 ]
 
 // Paneles del tablero (agrupacion visual por frecuencia de uso).
-export const PANELES = [
+export const PANELES: { id: IdPanel; nombre: string }[] = [
   { id: 'diario', nombre: 'Lo más usado' },
   { id: 'organizar', nombre: 'Páginas y documentos' },
   { id: 'optimizar', nombre: 'Reducir y convertir' },
@@ -556,9 +558,9 @@ export const PANELES = [
 // Busqueda tolerante: nombre, descripcion, sinonimos ("juntar", "reducir"...)
 // y numero. Ignora tildes y mayusculas.
 const MARCAS_DIACRITICAS = new RegExp(`[${String.fromCharCode(0x300)}-${String.fromCharCode(0x36f)}]`, 'g') // tildes y dieresis tras normalize('NFD')
-export const sinTildes = (t) => t.normalize('NFD').replace(MARCAS_DIACRITICAS, '').toLowerCase()
+export const sinTildes = (t: string) => t.normalize('NFD').replace(MARCAS_DIACRITICAS, '').toLowerCase()
 
-export function coincideHerramienta(h, filtro) {
+export function coincideHerramienta(h: Herramienta, filtro: string) {
   const q = sinTildes(filtro.trim())
   if (!q) return true
   if (String(h.numero) === q) return true
@@ -566,10 +568,10 @@ export function coincideHerramienta(h, filtro) {
   return q.split(/\s+/).every((palabra) => texto.includes(palabra))
 }
 
-export function buscarPorNumero(numero) {
+export function buscarPorNumero(numero: number) {
   return HERRAMIENTAS.find((h) => h.numero === numero)
 }
 
-export function buscarHerramienta(id) {
+export function buscarHerramienta(id: string) {
   return HERRAMIENTAS.find((h) => h.id === id)
 }

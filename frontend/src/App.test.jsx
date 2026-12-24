@@ -9,7 +9,7 @@ vi.mock('./api', () => ({
   descargarBlob: vi.fn(),
 }))
 import { enviarJSON, enviarYDescargar } from './api'
-import App from './App.jsx'
+import App from './App'
 
 const pdf = new Blob(['%PDF'], { type: 'application/pdf' })
 

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { camposVisibles, esVisible, valoresIniciales } from './campos.js'
+import type { Campo } from '../tipos/herramientas'
+import { camposVisibles, esVisible, valoresIniciales } from './campos'
 
-const CAMPOS = [
+const CAMPOS: Pick<Campo, 'nombre' | 'tipo' | 'defecto' | 'mostrarSi'>[] = [
   { nombre: 'modo', tipo: 'select', defecto: 'rangos' },
   { nombre: 'rangos', tipo: 'text', mostrarSi: { campo: 'modo', valor: 'rangos' } },
   { nombre: 'cada_n', tipo: 'number', defecto: 2, mostrarSi: { campo: 'modo', valor: 'cada_n' } },
@@ -23,12 +24,12 @@ describe('valoresIniciales', () => {
 
 describe('esVisible / camposVisibles', () => {
   it('campos sin condicion siempre visibles', () => {
-    expect(esVisible(CAMPOS[4], {})).toBe(true)
+    expect(esVisible(CAMPOS[4]!, {})).toBe(true)
   })
 
   it('respeta la condicion mostrarSi', () => {
-    expect(esVisible(CAMPOS[1], { modo: 'rangos' })).toBe(true)
-    expect(esVisible(CAMPOS[1], { modo: 'cada_n' })).toBe(false)
+    expect(esVisible(CAMPOS[1]!, { modo: 'rangos' })).toBe(true)
+    expect(esVisible(CAMPOS[1]!, { modo: 'cada_n' })).toBe(false)
   })
 
   it('filtra el conjunto segun los valores', () => {

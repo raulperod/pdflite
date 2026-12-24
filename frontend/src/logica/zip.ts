@@ -6,15 +6,16 @@ const TABLA = Uint32Array.from({ length: 256 }, (_, n) => {
   return c
 })
 
-function crc32(bytes) {
+function crc32(bytes: Uint8Array) {
   let c = 0xffffffff
-  for (let i = 0; i < bytes.length; i++) c = TABLA[(c ^ bytes[i]) & 0xff] ^ (c >>> 8)
+  for (let i = 0; i < bytes.length; i++) c = TABLA[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8)
   return (c ^ 0xffffffff) >>> 0
 }
 
 // Numeros seguidos en little-endian: [valor, bytes].
-function campos(...pares) {
-  const v = new DataView(new ArrayBuffer(pares.reduce((s, [, n]) => s + n, 0)))
+type Par = [valor: number, bytes: 2 | 4]
+function campos(...pares: Par[]) {
+  const v = new DataView(new ArrayBuffer(pares.reduce<number>((s, [, n]) => s + n, 0)))
   let en = 0
   for (const [valor, n] of pares) {
     if (n === 2) v.setUint16(en, valor, true)
@@ -27,18 +28,18 @@ function campos(...pares) {
 const UTF8 = 0x800
 
 // archivos: [{ nombre, blob }], con nombres ya distintos (ver nombresUnicos).
-export async function crearZip(archivos) {
+export async function crearZip(archivos: { nombre: string; blob: Blob }[]) {
   const hoy = new Date()
   const hora = (hoy.getHours() << 11) | (hoy.getMinutes() << 5) | (hoy.getSeconds() >> 1)
   const dia = ((hoy.getFullYear() - 1980) << 9) | ((hoy.getMonth() + 1) << 5) | hoy.getDate()
-  const partes = []
-  const indice = []
+  const partes: BlobPart[] = []
+  const indice: (ArrayBuffer | Uint8Array<ArrayBuffer>)[] = []
   let posicion = 0
   for (const { nombre, blob } of archivos) {
     const letras = new TextEncoder().encode(nombre)
     // De uno en uno: en memoria solo esta el archivo que se lee.
     const crc = crc32(new Uint8Array(await blob.arrayBuffer()))
-    const comun = [[20, 2], [UTF8, 2], [0, 2], [hora, 2], [dia, 2], [crc, 4], [blob.size, 4], [blob.size, 4], [letras.length, 2], [0, 2]]
+    const comun: Par[] = [[20, 2], [UTF8, 2], [0, 2], [hora, 2], [dia, 2], [crc, 4], [blob.size, 4], [blob.size, 4], [letras.length, 2], [0, 2]]
     partes.push(campos([0x04034b50, 4], ...comun), letras, blob)
     indice.push(campos([0x02014b50, 4], [20, 2], ...comun, [0, 2], [0, 2], [0, 2], [0, 4], [posicion, 4]), letras)
     posicion += 30 + letras.length + blob.size
@@ -51,9 +52,9 @@ export async function crearZip(archivos) {
 
 // Dos archivos con el mismo nombre se pisarian al descomprimir (Windows no
 // distingue mayusculas): "a.pdf", "a_2.pdf"...
-export function nombresUnicos(nombres) {
+export function nombresUnicos(nombres: string[]) {
   const originales = new Set(nombres.map((n) => n.toLowerCase()))
-  const usados = new Set()
+  const usados = new Set<string>()
   return nombres.map((nombre) => {
     let final = nombre
     const punto = nombre.lastIndexOf('.')

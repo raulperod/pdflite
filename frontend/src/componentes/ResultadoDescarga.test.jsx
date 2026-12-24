@@ -3,9 +3,9 @@ import { render, screen, act, fireEvent } from '@testing-library/react'
 
 vi.mock('../api', () => ({ descargarBlob: vi.fn() }))
 import { descargarBlob } from '../api'
-import ResultadoDescarga from './ResultadoDescarga.jsx'
-import Albaranes from './Albaranes.jsx'
-import { TrabajosProvider } from '../trabajos.jsx'
+import ResultadoDescarga from './ResultadoDescarga'
+import Albaranes from './Albaranes'
+import { TrabajosProvider } from '../trabajos'
 
 const resultado = { blob: new Blob(['x']), nombre: 'a.pdf', tipo: 'application/pdf' }
 const pintar = () => render(<TrabajosProvider herramientaActual={null}><ResultadoDescarga resultado={resultado} /><Albaranes /></TrabajosProvider>)

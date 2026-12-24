@@ -4,8 +4,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 import { enviarJSON, enviarYDescargar } from '../api'
-import { TrabajosProvider } from '../trabajos.jsx'
-import Tachar from './Tachar.jsx'
+import { TrabajosProvider } from '../trabajos'
+import Tachar from './Tachar'
 
 const pdf = () => new File(['%PDF'], 'caso.pdf', { type: 'application/pdf' })
 const falla = (mensaje, extra) => Object.assign(new Error(mensaje), { estado: 422 }, extra)

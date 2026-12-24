@@ -4,8 +4,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 import { enviarJSON, enviarYDescargar } from '../api'
-import { TrabajosProvider } from '../trabajos.jsx'
-import Reconocer from './Reconocer.jsx'
+import { TrabajosProvider } from '../trabajos'
+import Reconocer from './Reconocer'
 
 const pdf = (peso = 4) => {
   const f = new File(['%PDF'], 'acta.pdf', { type: 'application/pdf' })

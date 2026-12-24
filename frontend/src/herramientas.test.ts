@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { CATEGORIAS, HERRAMIENTAS, PANELES, buscarHerramienta, buscarPorNumero } from './herramientas.js'
-import { ICONOS_DISPONIBLES } from './componentes/Icono.jsx'
+import { CATEGORIAS, HERRAMIENTAS, PANELES, buscarHerramienta, buscarPorNumero } from './herramientas'
+import type { Campo } from './tipos/herramientas'
+import { ICONOS_DISPONIBLES } from './componentes/Icono'
 
 describe('registro de herramientas', () => {
   it('hay 19 herramientas', () => {
@@ -49,7 +50,7 @@ describe('tablero', () => {
   it('cada herramienta tiene un numero unico del 1 al 19 (su atajo)', () => {
     const numeros = HERRAMIENTAS.map((h) => h.numero).sort((a, b) => a - b)
     expect(numeros).toEqual(Array.from({ length: 19 }, (_, i) => i + 1))
-    expect(buscarPorNumero(2).id).toBe('dividir')
+    expect(buscarPorNumero(2)!.id).toBe('dividir')
   })
 
   it('cada herramienta cuelga en un panel existente y tiene su silueta', () => {
@@ -63,7 +64,7 @@ describe('tablero', () => {
 
 describe('buscarHerramienta', () => {
   it('encuentra por id', () => {
-    expect(buscarHerramienta('unir').titulo).toBe('Unir PDFs')
+    expect(buscarHerramienta('unir')!.titulo).toBe('Unir PDFs')
   })
 
   it('devuelve undefined si no existe', () => {
@@ -72,7 +73,8 @@ describe('buscarHerramienta', () => {
 })
 
 describe('opciones en lenguaje llano', () => {
-  const campo = (id, nombre) => buscarHerramienta(id).campos.find((c) => c.nombre === nombre)
+  const campo = (id: string, nombre: string) =>
+    buscarHerramienta(id)!.campos!.find((c) => c.nombre === nombre) as Extract<Campo, { tipo: 'select' }>
 
   it('PDF a imágenes elige PNG o JPG, y la calidad sin hablar de DPI', () => {
     expect(campo('a-imagenes', 'formato').opciones.map((o) => o.valor)).toEqual(['png', 'jpg'])

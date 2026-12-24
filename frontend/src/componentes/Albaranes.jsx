@@ -1,8 +1,8 @@
 import { descargarBlob } from '../api'
-import { useTrabajos } from '../trabajos.jsx'
-import { resumenResultado } from '../logica/formato.js'
-import BotonCompartir from './BotonCompartir.jsx'
-import SeguirCon from './SeguirCon.jsx'
+import { useTrabajos } from '../trabajos'
+import { resumenResultado } from '../logica/formato'
+import BotonCompartir from './BotonCompartir'
+import SeguirCon from './SeguirCon'
 
 // Trabajos terminados de esta sesion: quedan a la vista hasta que se descargan.
 export default function Albaranes() {

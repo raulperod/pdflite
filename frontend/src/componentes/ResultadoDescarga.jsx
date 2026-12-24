@@ -1,16 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { descargarBlob } from '../api'
-import { useTrabajos } from '../trabajos.jsx'
-import Icono from './Icono.jsx'
-import BotonCompartir from './BotonCompartir.jsx'
-import SeguirCon from './SeguirCon.jsx'
-import { resumenResultado } from '../logica/formato.js'
+import { useTrabajos } from '../trabajos'
+import Icono from './Icono'
+import BotonCompartir from './BotonCompartir'
+import SeguirCon from './SeguirCon'
+import { resumenResultado } from '../logica/formato'
 
 // Resultado listo para descargar. Ademas lo deja como albaran en el banco.
 // Al aparecer, el foco va a "Descargar" (el boton pulsado ya no existe).
 // - onOtroArchivo: repetir la misma operacion con otro archivo (conserva las opciones).
 // - onReiniciar: empezar de cero.
-export { tamanoLegible } from '../logica/formato.js'
+export { tamanoLegible } from '../logica/formato'
 
 export default function ResultadoDescarga({ resultado, onReiniciar, onOtroArchivo, textoOtro = 'Hacer lo mismo con otro archivo' }) {
   const { registrar, herramientaActual } = useTrabajos()

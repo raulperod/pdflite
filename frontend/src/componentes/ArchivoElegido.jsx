@@ -1,5 +1,5 @@
-import { tamanoLegible } from '../logica/formato.js'
-import NombreArchivo from './NombreArchivo.jsx'
+import { tamanoLegible } from '../logica/formato'
+import NombreArchivo from './NombreArchivo'
 
 // Barra del documento que esta en el banco: sustituye a la zona de subida en
 // cuanto hay archivo. "Cambiar archivo" vuelve a la zona de subida.

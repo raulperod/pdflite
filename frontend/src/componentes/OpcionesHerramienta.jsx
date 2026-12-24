@@ -1,5 +1,5 @@
-import CampoOpcion from './CampoOpcion.jsx'
-import VistaPrevia from './VistaPrevia.jsx'
+import CampoOpcion from './CampoOpcion'
+import VistaPrevia from './VistaPrevia'
 
 // Opciones de una herramienta: a la vista las basicas, el resto en "Más opciones",
 // y al lado la primera pagina con el cambio si la herramienta tiene vista previa.

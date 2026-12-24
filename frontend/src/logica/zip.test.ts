@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { crearZip, nombresUnicos } from './zip.js'
+import { crearZip, nombresUnicos } from './zip'
 
-const leer = (blob) => new Promise((resolve) => {
+const leer = (blob: Blob) => new Promise<DataView<ArrayBuffer>>((resolve) => {
   const r = new FileReader()
-  r.onload = () => resolve(new DataView(r.result))
+  r.onload = () => resolve(new DataView(r.result as ArrayBuffer))
   r.readAsArrayBuffer(blob)
 })
-const texto = (v, desde, largo) => new TextDecoder().decode(new Uint8Array(v.buffer, desde, largo))
+const texto = (v: DataView<ArrayBuffer>, desde: number, largo: number) => new TextDecoder().decode(new Uint8Array(v.buffer, desde, largo))
 
 describe('crearZip', () => {
   it('guarda cada archivo con su nombre, su contenido y su CRC', async () => {

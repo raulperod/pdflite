@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { crearCola } from './cola.js'
+import { crearCola } from './cola'
 
-const pausa = (ms) => new Promise((r) => setTimeout(r, ms))
+const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 describe('crearCola', () => {
   it('nunca pasa del máximo y acaba todas en su sitio', async () => {

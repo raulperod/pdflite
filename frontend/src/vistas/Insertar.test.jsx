@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 import { enviarJSON, enviarYDescargar } from '../api'
-import Insertar from './Insertar.jsx'
+import Insertar from './Insertar'
 
 const pdf = (nombre) => new File([new Uint8Array([37, 80, 68, 70])], nombre, { type: 'application/pdf' })
 const ok = { blob: new Blob(['x']), nombre: 'c.pdf', tipo: 'application/pdf' }

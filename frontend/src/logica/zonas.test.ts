@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { encajar, escalar } from './zonas.js'
+import { encajar, escalar } from './zonas'
 
 describe('zonas', () => {
   it('escalar no deforma ni se sale de la hoja', () => {

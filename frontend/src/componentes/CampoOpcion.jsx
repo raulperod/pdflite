@@ -1,7 +1,7 @@
-import Segmentos from './Segmentos.jsx'
-import CampoClave from './CampoClave.jsx'
-import SelectorPosicion from './SelectorPosicion.jsx'
-import { numeroLegible } from '../logica/formato.js'
+import Segmentos from './Segmentos'
+import CampoClave from './CampoClave'
+import SelectorPosicion from './SelectorPosicion'
+import { numeroLegible } from '../logica/formato'
 
 // Renderiza un campo de formulario segun su configuracion (tipo).
 export default function CampoOpcion({ campo, valor, onCambio }) {

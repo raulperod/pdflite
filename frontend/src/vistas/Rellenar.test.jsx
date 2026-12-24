@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
-vi.mock('../logica/firma.js', async (original) => ({ ...(await original()), firmaDeTexto: vi.fn(), firmaDeTrazos: vi.fn(), firmaDeFoto: vi.fn() }))
+vi.mock('../logica/firma', async (original) => ({ ...(await original()), firmaDeTexto: vi.fn(), firmaDeTrazos: vi.fn(), firmaDeFoto: vi.fn() }))
 import { enviarJSON, enviarYDescargar } from '../api'
-import { firmaDeFoto, firmaDeTexto, firmaDeTrazos } from '../logica/firma.js'
-import Rellenar from './Rellenar.jsx'
+import { firmaDeFoto, firmaDeTexto, firmaDeTrazos } from '../logica/firma'
+import Rellenar from './Rellenar'
 
 const boton = (name) => screen.getByRole('button', { name })
 const mandado = () => {

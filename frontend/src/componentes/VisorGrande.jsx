@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import Icono from './Icono.jsx'
+import Icono from './Icono'
 
 // Una pagina en grande, para comprobar cual es antes de cortarla, quitarla o girarla.
 // <dialog> nativo: atrapa el foco, Esc lo cierra y al cerrar el foco vuelve al boton.

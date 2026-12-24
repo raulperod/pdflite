@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { descargarBlob } from '../api'
-import { compartir, sePuedeCompartir } from '../logica/compartir.js'
+import { compartir, sePuedeCompartir } from '../logica/compartir'
 
 // Solo aparece si el telefono acepta ese archivo. Si al final lo rechaza, se descarga.
 export default function BotonCompartir({ resultado, className, etiqueta, onHecho, children = 'Compartir' }) {

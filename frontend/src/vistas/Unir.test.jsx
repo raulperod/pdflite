@@ -8,7 +8,7 @@ vi.mock('../api', () => ({
   descargarBlob: vi.fn(),
 }))
 import { enviarJSON, enviarYDescargar } from '../api'
-import Unir from './Unir.jsx'
+import Unir from './Unir'
 
 function pdfFalso(nombre) {
   return new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], nombre, {

@@ -6,7 +6,8 @@
   "description": "Frontend React de PDFLITE - caja de herramientas PDF",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "tipos": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -20,8 +21,12 @@
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^25.0.1",
+    "typescript": "^7.1.2",
     "vite": "^6.0.7",
     "vitest": "^4.1.8"
   }

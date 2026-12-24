@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { FLECHAS, MINIMO, PASO, desdeEsquinas, entre, estilo, estirar, mover } from '../logica/zonas.js'
+import { FLECHAS, MINIMO, PASO, desdeEsquinas, entre, estilo, estirar, mover } from '../logica/zonas'
 
 // Una pagina en grande sobre la que se dibujan zonas. Las medidas van en partes
 // de la hoja (0 a 1): valen igual con cualquier tamaño de pantalla.

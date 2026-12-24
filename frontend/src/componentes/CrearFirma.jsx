@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import Alerta from './Alerta.jsx'
-import Icono from './Icono.jsx'
-import Segmentos from './Segmentos.jsx'
-import { TINTAS, firmaDeFoto, firmaDeTexto, firmaDeTrazos, pintarTrazos } from '../logica/firma.js'
+import Alerta from './Alerta'
+import Icono from './Icono'
+import Segmentos from './Segmentos'
+import { TINTAS, firmaDeFoto, firmaDeTexto, firmaDeTrazos, pintarTrazos } from '../logica/firma'
 
 const MODOS = [
   { valor: 'dibujar', etiqueta: 'Dibujarla' },

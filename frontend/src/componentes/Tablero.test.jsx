@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, screen } from '@testing-library/react'
-import Tablero from './Tablero.jsx'
-import { HERRAMIENTAS } from '../herramientas.js'
+import Tablero from './Tablero'
+import { HERRAMIENTAS } from '../herramientas'
 
 describe('Tablero', () => {
   it('cuelga una silueta numerada por cada herramienta', () => {

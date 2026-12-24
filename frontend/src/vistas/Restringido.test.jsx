@@ -3,9 +3,9 @@ import { render, screen, fireEvent } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 import { enviarJSON } from '../api'
-import Rotar from './Rotar.jsx'
-import Reordenar from './Reordenar.jsx'
-import Info from './Info.jsx'
+import Rotar from './Rotar'
+import Reordenar from './Reordenar'
+import Info from './Info'
 
 const elegir = (container) =>
   fireEvent.change(container.querySelector('input[type="file"]'), {

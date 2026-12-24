@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import Icono from './Icono.jsx'
+import Icono from './Icono'
 
 // Lista reordenable por arrastrar y soltar (HTML5 nativo) y tambien por teclado:
 // cada elemento lleva botones para moverlo antes o despues (WCAG: sin depender
