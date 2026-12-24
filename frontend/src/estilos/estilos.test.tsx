@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { ponerEstilos } from '../test/estilos'
+import { leerEstilos, ponerEstilos } from '../test/estilos'
 import { Boton } from '../ui'
 
 let quitar: () => void
@@ -14,6 +14,13 @@ describe('estilos', () => {
     expect(secundario!.color).toBe(primario!.color)
     expect(secundario!.backgroundColor).toBe(primario!.backgroundColor)
     expect(secundario!.color).not.toBe(activo!.color)
+  })
+
+  it('en pantallas táctiles solo se oculta la casilla de los atajos de teclado', () => {
+    // Escondia tambien «Seguir la numeración entre archivos». jsdom no aplica @media: se lee la regla.
+    const tactil = [...leerEstilos().matchAll(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('')
+    const ocultas = [...tactil.matchAll(/^\s*(.+?) \{[^}]*display: none/gm)].map((m) => m[1])
+    expect(ocultas).toEqual(['.banco__vacio .interruptor'])
   })
 
   it('la franja de herramientas salta de línea antes que salirse', () => {

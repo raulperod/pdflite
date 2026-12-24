@@ -77,3 +77,8 @@
   .tarea__cabecera .boton--colgar:hover { background: var(--placa); }
   .banco { padding-bottom: 96px; }
 }
+
+/* Los atajos de teclado no sirven de nada sin teclado */
+@media (pointer: coarse) {
+  .banco__vacio .interruptor { display: none; }
+}

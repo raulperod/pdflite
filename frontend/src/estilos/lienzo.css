@@ -14,7 +14,7 @@
 .tachar__marcas { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; }
 .tachar__buscar { display: flex; flex-direction: column; gap: 6px; }
 .tachar__marcas > * { width: 100%; }
-.tachar__marcas .interruptor { display: flex; margin-top: 0; }
+.tachar__marcas .interruptor { margin-top: 0; }
 .tachar__palabras, .tachar__lista { list-style: none; margin: 0; padding: 0; }
 .tachar__palabras li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: 10px 0 10px 12px; background: var(--hoja); border-bottom: 1px solid var(--banco-borde); }
 .tachar__palabras span { grid-row: 2; font-size: 15px; color: var(--tinta-2); }

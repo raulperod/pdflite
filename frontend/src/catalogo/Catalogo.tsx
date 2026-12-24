@@ -87,7 +87,7 @@ export default function Catalogo() {
         <Lista id="cat-lista" etiqueta="Cuánto reducir" opciones={NIVELES} valor={nivel} onCambio={setNivel} />
       </Pieza>
 
-      <Pieza nombre="Interruptor" uso="Algo que se marca o se quita. En pantallas táctiles se oculta salvo donde hace falta.">
+      <Pieza nombre="Interruptor" uso="Algo que se marca o se quita.">
         <Interruptor marcado={marcado} onCambio={setMarcado}>También dentro de otras palabras</Interruptor>
       </Pieza>
 
