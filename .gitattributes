@@ -6,3 +6,6 @@
 
 # Scripts de PowerShell con CRLF (convencion de Windows).
 *.ps1 text eol=crlf
+
+# Datos del reconocimiento de texto: nunca se tocan sus bytes.
+*.traineddata binary

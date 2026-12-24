@@ -9,10 +9,11 @@ import Info from '../vistas/Info.jsx'
 import Cortar from '../vistas/Cortar.jsx'
 import Tachar from '../vistas/Tachar.jsx'
 import Rellenar from '../vistas/Rellenar.jsx'
+import Reconocer from '../vistas/Reconocer.jsx'
 import { HerramientaContexto } from '../trabajos.jsx'
 
 // Vistas personalizadas (las demas usan el formulario generico).
-const VISTAS = { Unir, DesdeImagenes, Reordenar, Rotar, Insertar, Info, Cortar, Tachar, Rellenar }
+const VISTAS = { Unir, DesdeImagenes, Reordenar, Rotar, Insertar, Info, Cortar, Tachar, Rellenar, Reconocer }
 
 export default function VistaHerramienta({ herramienta, onCerrar, visible = true }) {
   const Personalizada = VISTAS[herramienta.vista]

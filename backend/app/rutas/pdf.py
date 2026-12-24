@@ -19,6 +19,8 @@ from ..modelos.esquemas import (
     Posicion,
     RespuestaBusqueda,
     RespuestaCampos,
+    RespuestaEscaneadas,
+    RespuestaLectura,
     RespuestaMiniaturas,
     RespuestaPaginas,
     Rotacion,
@@ -40,6 +42,7 @@ from ..servicios import (
     miniaturas,
     numeros_pagina,
     proteger,
+    reconocer,
     rellenar,
     reordenar,
     rotar,
@@ -51,6 +54,7 @@ from ..utilidades.errores import ParametroInvalido
 from ..utilidades.respuestas import Salida, preparar_multiple, preparar_pdf, responder
 from ..utilidades.trabajos import dejar_avance, ejecutar
 from ..utilidades.validacion import (
+    leer_archivo,
     leer_imagen,
     leer_pdf,
     validar_numero_archivos,
@@ -348,6 +352,40 @@ async def endpoint_buscar_texto(
 # --------------------------------------------------------------------------
 # Edicion ligera
 # --------------------------------------------------------------------------
+@router.post("/escaneadas", response_model=RespuestaEscaneadas)
+async def endpoint_escaneadas(
+    archivo: UploadFile = File(...),
+    contrasena: str | None = Form(None),
+    ajustes: Ajustes = Depends(obtener_ajustes),
+):
+    datos = await _leer_un_pdf(archivo, ajustes)
+    return await ejecutar(reconocer.buscar_escaneadas, datos, ajustes, _norm(contrasena))
+
+
+@router.post("/reconocer", response_model=RespuestaLectura)
+async def endpoint_reconocer(
+    archivo: UploadFile = File(...),
+    paginas: str = Form(...),
+    contrasena: str | None = Form(None),
+    ajustes: Ajustes = Depends(obtener_ajustes),
+):
+    datos = await _leer_un_pdf(archivo, ajustes)
+    return await ejecutar(reconocer.leer_paginas, datos, paginas, ajustes, _norm(contrasena))
+
+
+@router.post("/anadir-texto")
+async def endpoint_anadir_texto(
+    archivo: UploadFile = File(...),
+    texto: UploadFile = File(...),  # como archivo: un campo no puede pasar de 1 MB
+    contrasena: str | None = Form(None),
+    ajustes: Ajustes = Depends(obtener_ajustes),
+):
+    datos = await _leer_un_pdf(archivo, ajustes)
+    lineas = await leer_archivo(texto, ajustes)
+    validar_tamano_total([len(datos), len(lineas)], ajustes)
+    return await _responder_pdf(f"{_nombre_base(archivo)}_con_texto.pdf", reconocer.anadir_texto, datos, lineas, ajustes, _norm(contrasena))
+
+
 @router.post("/campos", response_model=RespuestaCampos)
 async def endpoint_campos(
     archivo: UploadFile = File(...),

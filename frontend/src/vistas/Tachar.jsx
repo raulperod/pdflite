@@ -11,6 +11,7 @@ import ResultadoDescarga from '../componentes/ResultadoDescarga.jsx'
 import { insistir } from '../logica/cola.js'
 import { usePaginas } from '../logica/usePaginas.js'
 import { sinTildes } from '../herramientas.js'
+import { useTrabajos } from '../trabajos.jsx'
 import { enviarJSON, enviarYDescargar } from '../api'
 
 const plegar = (t) => sinTildes(t).split(/\s+/).join(' ')
@@ -27,6 +28,7 @@ export default function Tachar() {
   const [dentro, setDentro] = useState(false)
   const [resultado, setResultado] = useState(null)
 
+  const { seguirCon, enMarcha } = useTrabajos()
   const porEnfocar = useRef(null)
 
   // El foco va a la zona recien puesta, o a la siguiente si se quito una.
@@ -203,10 +205,15 @@ export default function Tachar() {
                 </ul>
               )}
               {palabras.length > 0 && sinTexto.length > 0 && (
-                <Alerta tipo="info">
+                <Alerta
+                  tipo="info"
+                  accion={seguirCon && !enMarcha.includes('reconocer')
+                    ? { texto: 'Reconocer su texto', onClick: () => seguirCon('reconocer', { blob: file, nombre: file.name, tipo: 'application/pdf' }) }
+                    : null}
+                >
                   {sinTexto.length === 1
-                    ? `La página ${sinTexto[0]} es solo imagen: ahí no se puede buscar. Márcala a mano.`
-                    : `${sinTexto.length} páginas son solo imagen (la ${sinTexto.slice(0, 8).join(', ')}${sinTexto.length > 8 ? '…' : ''}): ahí no se puede buscar. Márcalas a mano.`}
+                    ? `La página ${sinTexto[0]} es solo imagen: ahí no se puede buscar. Márcala a mano o reconoce antes su texto. `
+                    : `${sinTexto.length} páginas son solo imagen (la ${sinTexto.slice(0, 8).join(', ')}${sinTexto.length > 8 ? '…' : ''}): ahí no se puede buscar. Márcalas a mano o reconoce antes su texto. `}
                 </Alerta>
               )}
 

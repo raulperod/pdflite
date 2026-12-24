@@ -13,7 +13,7 @@ sin anuncios y sin guardar documentos.
 | Grupo | Qué hace |
 |---|---|
 | **Páginas y documentos** | Unir, dividir, extraer, reordenar, girar, eliminar páginas, insertar un PDF en otro, crear un PDF desde imágenes |
-| **Reducir y convertir** | Comprimir, pasar a imágenes (PNG o JPG) |
+| **Reducir y convertir** | Comprimir, pasar a imágenes (PNG o JPG), reconocer el texto de un escaneo (OCR en español) |
 | **Proteger y revisar** | Poner y quitar contraseña (AES-256), tachar datos, marca de agua, números de página, ver información, editar título y autor |
 
 Se arrastran los archivos, se ven miniaturas de las páginas y se descarga el
@@ -154,6 +154,9 @@ sin ellas.
 | `/comprimir` | `archivo`, `nivel` (baja/media/alta/objetivo), `objetivo_mb` (con `objetivo`: cuánto debe pesar como máximo; si no se consigue, sale el más pequeño) | PDF |
 | `/a-imagenes` | `archivo`, `formato` (png/jpg), `dpi` | imagen o **ZIP** |
 | `/proteger` | `archivo`, `contrasena` (nueva) | PDF cifrado (AES-256) |
+| `/escaneadas` | `archivo` | **JSON**: páginas que son imagen, sin texto que se pueda buscar |
+| `/reconocer` | `archivo`, `paginas` | **JSON**: el texto de las primeras que dé tiempo a leer en unos 40 s; las demás se vuelven a pedir |
+| `/anadir-texto` | `archivo`, `texto` (archivo JSON `{"paginas": […]}` con lo que devolvió `/reconocer`) | PDF que se ve igual, con el texto debajo de la imagen |
 | `/campos` | `archivo` | JSON: campos del formulario (tipo, valor y sitio), medidas de las hojas y si lleva una firma electrónica |
 | `/rellenar` | `archivo`, `cambios` (JSON: `campos` `{nombre: valor}`, `textos`, `palomas` y `firmas`, con sus medidas en partes de la hoja), `imagenes` (las firmas), `fijar` | PDF relleno; con `fijar`, los campos ya no se pueden cambiar |
 | `/tachar` | `archivo`, `marcas` (JSON: `zonas` `[[página, x, y, ancho, alto]]` en partes de la hoja y `palabras` `[{"texto", "dentro"}]`) | PDF sin lo marcado; si no se puede asegurar, un error |
@@ -205,3 +208,6 @@ ensaya aparte, en un contenedor con systemd:
 [AGPL-3.0](LICENSE). Si ofreces una versión modificada por red, debes ofrecer también
 su código a quienes la usan. PDFLITE usa [PyMuPDF](https://github.com/pymupdf/PyMuPDF),
 que se distribuye con esa licencia o con una comercial.
+
+Los datos de español para reconocer texto (`backend/app/datos/`) son de
+[Tesseract](https://github.com/tesseract-ocr/tessdata_fast), con licencia Apache 2.0.

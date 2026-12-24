@@ -44,6 +44,9 @@ CASOS = {
     "/tachar": ([("archivo", _PDF)], {"marcas": "{\"zonas\": [[1, 0.1, 0.1, 0.1, 0.1]]}"}),
     "/campos": ([("archivo", _PDF)], {}),
     "/rellenar": ([("archivo", _PDF)], {"cambios": "{\"palomas\": [{\"pagina\": 1, \"x\": 0.1, \"y\": 0.1, \"w\": 0.1, \"h\": 0.1}]}"}),
+    "/escaneadas": ([("archivo", _PDF)], {}),
+    "/reconocer": ([("archivo", _PDF)], {"paginas": "1"}),
+    "/anadir-texto": ([("archivo", _PDF), ("texto", "texto")], {}),
     "/miniaturas": ([("archivo", _PDF)], {}),
 }
 _RUTAS = [r.path.removeprefix("/api/pdf") for r in rutas.router.routes if isinstance(r, APIRoute)]
@@ -56,7 +59,7 @@ def test_todos_los_endpoints_usan_el_ejecutor(ruta, cliente, crear_pdf, crear_im
 
     monkeypatch.setattr("app.rutas.pdf.ejecutar", lleno)
     archivos, campos = CASOS[ruta]
-    contenido = {_PDF: ("a.pdf", crear_pdf(2), "application/pdf"), _IMG: ("a.png", crear_imagen(), "image/png")}
+    contenido = {"texto": ("t.json", b"{}", "application/json"), _PDF: ("a.pdf", crear_pdf(2), "application/pdf"), _IMG: ("a.png", crear_imagen(), "image/png")}
     r = cliente.post(f"/api/pdf{ruta}", files=[(campo, contenido[t]) for campo, t in archivos], data=campos)
     # «ocupado» distingue esto de un PDF que tumba su proceso: la interfaz reintenta.
     assert r.status_code == 503 and r.json() == {"error": "lleno", "ocupado": True}

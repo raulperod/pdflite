@@ -15,6 +15,7 @@ from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from pypdf.errors import PdfReadError
 from pypdf.generic import (
     ArrayObject,
+    ContentStream,
     DictionaryObject,
     IndirectObject,
     NameObject,
@@ -440,6 +441,77 @@ def estampar_paginas(escritor: PdfWriter, capas: dict[int, PageObject]) -> None:
     _separar_contenidos(escritor)
     for i, capa in capas.items():
         _poner_encima(escritor.pages[i], capa)
+
+
+FUENTE_ENCIMA = "PDFLITE-Helvetica"
+
+
+def escribir_encima(escritor: PdfWriter, textos: dict[int, bytes]) -> None:
+    """Anade ordenes de dibujo al final de cada pagina, en las medidas de medidas_vistas
+    y con FUENTE_ENCIMA. A diferencia de estampar_paginas no rehace el contenido que
+    habia: mucho mas rapido, y vale para cientos de paginas llenas."""
+    fuente = escritor._add_object(DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+        NameObject("/Encoding"): NameObject("/WinAnsiEncoding"),
+    }))
+
+    def corriente(datos: bytes) -> IndirectObject:
+        objeto = StreamObject()
+        objeto.set_data(datos)
+        return escritor._add_object(objeto.flate_encode())
+
+    for i, ordenes in textos.items():
+        pagina = escritor.pages[i]
+        cm = " ".join(f"{v:.5f}" for v in _como_se_ve(pagina)[2].ctm)
+        faltan, sobran = _estados_sueltos(pagina, escritor)
+        antes = []
+        if "/Contents" in pagina:
+            contenido = pagina.raw_get("/Contents")
+            antes = list(contenido.get_object()) if isinstance(contenido.get_object(), ArrayObject) else [contenido]
+        pagina[NameObject("/Contents")] = ArrayObject([
+            corriente(b"q\n" * (1 + faltan)),
+            *antes,
+            corriente(b"\nQ" * (1 + sobran) + f"\nq {cm} cm\n".encode() + ordenes + b"\nQ"),
+        ])
+        # Copia propia: la lista puede ser de varias paginas, o heredada.
+        recursos = _copia(_heredado(pagina, "/Resources"))
+        fuentes = _copia(recursos.get("/Font"))
+        fuentes[NameObject("/" + FUENTE_ENCIMA)] = fuente
+        recursos[NameObject("/Font")] = fuentes
+        pagina[NameObject("/Resources")] = recursos
+
+
+def _copia(objeto) -> DictionaryObject:
+    objeto = objeto.get_object() if objeto is not None else None
+    return DictionaryObject({NameObject(k): objeto.raw_get(k) for k in objeto}) if isinstance(objeto, DictionaryObject) else DictionaryObject()
+
+
+def _heredado(pagina: DictionaryObject, clave: str):
+    for _ in range(50):
+        valor = pagina.get(clave)
+        valor = valor.get_object() if valor is not None else None
+        if valor is not None and not isinstance(valor, NullObject):
+            return valor
+        pagina = pagina.get("/Parent")
+        pagina = pagina.get_object() if pagina is not None else None
+        if not isinstance(pagina, DictionaryObject):
+            break
+    return None
+
+
+def _estados_sueltos(pagina: PageObject, escritor: PdfWriter) -> tuple[int, int]:
+    """Los `q` que faltan al principio y los `Q` que faltan al final para que lo que
+    se dibuje despues no herede su escala ni su recorte."""
+    nivel = minimo = 0
+    try:
+        for _, orden in ContentStream(pagina.get_contents(), escritor).operations:
+            nivel += (orden == b"q") - (orden == b"Q")
+            minimo = min(minimo, nivel)
+    except Exception:  # noqa: BLE001
+        return 0, 0
+    return -minimo, nivel - minimo
 
 
 def _poner_encima(pagina: PageObject, capa: PageObject) -> None:

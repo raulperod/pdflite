@@ -165,5 +165,27 @@ class RespuestaCampos(BaseModel):
     xfa: bool = Field(..., description="Formulario que solo entiende Adobe Reader")
 
 
+class RespuestaEscaneadas(BaseModel):
+    numero_paginas: int
+    escaneadas: list[int] = Field(..., description="Páginas sin texto que se pueda buscar")
+    firmado: bool = Field(..., description="Lleva una firma electrónica, que se invalida al cambiarlo")
+    restringido: bool = False
+
+
+class PaginaLeida(BaseModel):
+    """Lo leído en una hoja, en puntos desde su esquina superior izquierda como se ve."""
+
+    pagina: int
+    angulo: float = Field(..., description="Inclinación del texto, en grados hacia la izquierda")
+    lineas: list[list[tuple[float, float, float, float, str]]] = Field(
+        ..., description="Renglones de [x, y de la base, ancho, tamaño de letra, palabra]"
+    )
+    fallo: bool = False
+
+
+class RespuestaLectura(BaseModel):
+    paginas: list[PaginaLeida] = Field(..., description="Las que dio tiempo a leer: las demás hay que volver a pedirlas")
+
+
 class RespuestaError(BaseModel):
     error: str

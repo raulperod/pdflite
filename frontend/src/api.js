@@ -42,7 +42,8 @@ export function esDireccionLocal(host) {
 async function pedir(url, opciones) {
   try {
     return await fetch(url, opciones)
-  } catch {
+  } catch (err) {
+    if (opciones?.signal?.aborted) throw err // la corto la propia pantalla
     // Desde fuera, al caducar la sesion de Cloudflare Access la peticion se
     // redirige a otro dominio y fetch falla igual que sin conexion. Cloudflare
     // siempre sirve por https; en la oficina se entra por http.
@@ -62,10 +63,12 @@ async function lanzarSiError(respuesta) {
   let mensaje = mensajePorEstado(respuesta.status)
   let ocupado = false
   let deOpciones = false
+  let explicado = false
   try {
     const datos = await respuesta.json()
     ocupado = datos?.ocupado === true
-    if (datos && datos.error) mensaje = datos.error
+    explicado = Boolean(datos?.error)
+    if (explicado) mensaje = datos.error
     // Los errores de validacion de FastAPI vienen en ingles: no se muestran tal cual.
     else if (datos && datos.detail) {
       mensaje = 'Falta un dato o alguno no es válido. Revisa las opciones e inténtalo de nuevo.'
@@ -78,6 +81,9 @@ async function lanzarSiError(respuesta) {
   error.estado = respuesta.status
   // El servidor tiene demasiadas tareas: el archivo esta bien, vale reintentar.
   error.ocupado = ocupado
+  // El trabajo empezo y no acabo (tardo demasiado o se cayo). Sin explicacion, el
+  // 503 es de Cloudflare: el servidor no responde.
+  error.delTrabajo = respuesta.status === 503 && explicado && !ocupado
   error.deOpciones = deOpciones // con otro archivo pasaria lo mismo
   // El PDF esta protegido o la contrasena no vale: la vista puede pedirla.
   error.pideContrasena = /protegido con contraseña|contraseña del PDF es incorrecta/i.test(mensaje)
@@ -86,10 +92,11 @@ async function lanzarSiError(respuesta) {
 
 // POST multipart que devuelve un archivo binario (PDF / imagen / ZIP).
 // Devuelve { blob, nombre, tipo }.
-export async function enviarYDescargar(endpoint, formData, nombrePorDefecto = 'resultado') {
+export async function enviarYDescargar(endpoint, formData, nombrePorDefecto = 'resultado', { signal } = {}) {
   const respuesta = await pedir(`${BASE}/${endpoint}`, {
     method: 'POST',
     body: formData,
+    signal,
   })
   await lanzarSiError(respuesta)
   const blob = await respuesta.blob()
@@ -109,10 +116,11 @@ export async function enviarYDescargar(endpoint, formData, nombrePorDefecto = 'r
 }
 
 // POST multipart que devuelve JSON.
-export async function enviarJSON(endpoint, formData) {
+export async function enviarJSON(endpoint, formData, { signal } = {}) {
   const respuesta = await pedir(`${BASE}/${endpoint}`, {
     method: 'POST',
     body: formData,
+    signal,
   })
   await lanzarSiError(respuesta)
   return respuesta.json()

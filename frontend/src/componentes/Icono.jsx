@@ -14,6 +14,7 @@ const RUTAS = {
   desproteger: 'M15 11a10 10 0 1 1 0 20 10 10 0 0 1 0-20z M15 17a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M24 18.5h20v5h-4v6h-5v-6H24z',
   tachar: 'M6 8h30v4H6z M6 18h36v11H6z M6 35h24v4H6z',
   rellenar: 'M6 6h26v5H11v28h26V28h5v16H6z M39 6l5 5-18 18-7 2 2-7z',
+  reconocer: 'M5 5h12v5h-7v7H5z M31 5h12v12h-5v-7h-7z M5 31h5v7h7v5H5z M38 31h5v12H31v-5h7z M14 14h20v5h-7.5v16h-5V19H14z',
   'marca-agua': 'M18 4h12v14H18z M10 20h28v8H10z M6 30h36v6H6z M10 40h28v4H10z',
   'numeros-pagina': 'M7 9h34v19H7z M11 14v10h7V14z M21 14v10h6V14z M30 14v10h7V14z M14 30h20v13H14z',
   insertar: 'M10 5h20l8 8v30H10z M22 18v6h-6v4h6v6h4v-6h6v-4h-6v-6z',

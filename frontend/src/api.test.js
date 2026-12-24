@@ -51,6 +51,26 @@ describe('errores de red y de Cloudflare', () => {
     await expect(enviarJSON('info', new FormData())).rejects.toThrow(/tardó demasiado/)
   })
 
+  it('distingue el trabajo que no acabó del servidor caído y del ocupado', async () => {
+    const casos = [[{ error: 'Tardó demasiado.' }, true], [{ error: 'Hay muchas tareas.', ocupado: true }, false], [null, false]]
+    for (const [cuerpo, esperado] of casos) {
+      simular('pdf.ejemplo.com', vi.fn(() => Promise.resolve(new Response(cuerpo ? JSON.stringify(cuerpo) : '<html>', { status: 503 }))))
+      await expect(enviarJSON('reconocer', new FormData())).rejects.toMatchObject({ delTrabajo: esperado })
+    }
+  })
+
+  it('cortarla a propósito no es que caducara la sesión', async () => {
+    const aviso = vi.fn()
+    window.addEventListener('pdflite:sesion', aviso)
+    const corte = new AbortController()
+    simular('pdf.ejemplo.com', vi.fn((_, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))))
+    const peticion = enviarJSON('reconocer', new FormData(), { signal: corte.signal })
+    corte.abort()
+    await expect(peticion).rejects.toMatchObject({ name: 'AbortError' })
+    expect(aviso).not.toHaveBeenCalled()
+    window.removeEventListener('pdflite:sesion', aviso)
+  })
+
   it('500 con JSON del backend conserva su texto', async () => {
     const cuerpo = JSON.stringify({ error: 'La contraseña del PDF es incorrecta.' })
     simular('pdf.ejemplo.com', vi.fn(() => Promise.resolve(new Response(cuerpo, { status: 500, headers: { 'Content-Type': 'application/json' } }))))

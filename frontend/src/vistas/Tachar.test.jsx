@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../api', () => ({ enviarJSON: vi.fn(), enviarYDescargar: vi.fn(), descargarBlob: vi.fn() }))
 import { enviarJSON, enviarYDescargar } from '../api'
+import { TrabajosProvider } from '../trabajos.jsx'
 import Tachar from './Tachar.jsx'
 
 const pdf = () => new File(['%PDF'], 'caso.pdf', { type: 'application/pdf' })
@@ -60,6 +61,17 @@ describe('Tachar', () => {
     const { zonas, palabras } = marcas()
     expect(palabras).toEqual([])
     expect(zonas).toEqual([[2, 0.1, 0.1, expect.closeTo(0.4, 5), expect.closeTo(0.4, 5)]])
+  })
+
+  it('ofrece reconocer el texto de las páginas que son imagen', async () => {
+    servidor(4)
+    const seguirCon = vi.fn()
+    const { container } = render(<TrabajosProvider seguirCon={seguirCon}><Tachar /></TrabajosProvider>)
+    fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [pdf()] } })
+    await screen.findByAltText('Página 1')
+    await buscar('Ana')
+    fireEvent.click(boton('Reconocer su texto'))
+    expect(seguirCon).toHaveBeenCalledWith('reconocer', expect.objectContaining({ nombre: 'caso.pdf', blob: expect.any(File) }))
   })
 
   it('las páginas llegan de cinco en cinco y no se vuelven a pedir', async () => {

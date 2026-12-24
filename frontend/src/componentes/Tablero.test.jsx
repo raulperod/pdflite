@@ -43,12 +43,12 @@ describe('Tablero', () => {
     const cambiar = vi.fn()
     const { container } = render(<Tablero onTomar={() => {}} todas={false} onTodas={cambiar} />)
     expect(container.querySelectorAll('.herr')).toHaveLength(3)
-    fireEvent.click(screen.getByRole('button', { name: /ver las otras 15 herramientas/i }))
+    fireEvent.click(screen.getByRole('button', { name: /ver las otras 16 herramientas/i }))
     expect(cambiar).toHaveBeenCalledWith(true)
   })
 
   it('resumido: al buscar se ven todas', () => {
     const { container } = render(<Tablero onTomar={() => {}} todas={false} onTodas={() => {}} filtro="girar" />)
-    expect(container.querySelectorAll('.herr')).toHaveLength(18)
+    expect(container.querySelectorAll('.herr')).toHaveLength(19)
   })
 })

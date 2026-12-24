@@ -252,6 +252,19 @@ export const HERRAMIENTAS = [
     ],
   },
 
+  {
+    id: 'reconocer',
+    endpoint: 'reconocer',
+    titulo: 'Reconocer texto',
+    descripcion: 'Convierte un escaneo en un PDF donde se puede buscar y copiar.',
+    numero: 19,
+    corto: 'Reconocer texto',
+    claves: 'ocr escaneo escaneado escanear buscar copiar leer imagen foto digitalizar',
+    panel: 'optimizar',
+    categoria: 'Optimizar y convertir',
+    vista: 'Reconocer',
+  },
+
   // ---------------- Seguridad ----------------
   {
     id: 'proteger',
