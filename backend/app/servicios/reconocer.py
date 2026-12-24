@@ -112,7 +112,7 @@ def _leer_hoja(pagina: fitz.Page, giro: int) -> tuple[float, int, list[_Linea]]:
             giro = mejor
             renglones, enderezar = _leer(hoja, giro)
             legible = _legible(renglones)
-    if legible < 0.12:  # letra a mano, un dibujo: seria basura
+    if legible < 0.12 and _es_ruido(renglones):  # letra a mano, un dibujo: seria basura
         return 0, giro, []
 
     # De la imagen enderezada a la hoja como se ve: giro alrededor del centro.
@@ -218,7 +218,7 @@ def _inclinacion(hoja: Image.Image) -> float:
 
 
 _CORTAS = set("a al con de del el en es la las lo los mi no o para por que se si sin son su sus un una y".split())
-_CIFRA = re.compile(r"[-+]?[$€]?\d{1,3}(?:[,. ]\d{3})*(?:[.,]\d{1,2})?%?|\d{1,4}([/:-])\d{2}(?:\1\d{2,4})?")
+_CIFRA = re.compile(r"[-+]?[$€]?\d{1,3}(?:[,. ]\d{3})*(?:[.,]\d{1,2})?%?|[-+]?[$€]?\d+[.,]\d{2}|\d{1,4}([/:-])\d{2}(?:\1\d{2,4})?")
 _CLAVE = re.compile(r"(?=(?:.*\d){3})[A-Z\d/-]{6,}")  # folios, RFC, placas
 _IMPOSIBLE = re.compile(r"[^aeiouáéíóúü\W\d]{5}|(.)\1\1|[bfghjkpqvwñ]$")
 
@@ -233,15 +233,25 @@ def _legible(renglones: list[_Linea]) -> float:
         vale: object
         if n == 1 and texto.isdigit():
             continue  # no dice nada
-        if texto.isdigit():
+        if n > 1 and not re.search(r"[^\d.,:/%$€+-]", texto) and not _CIFRA.fullmatch(texto):
             vale = 0.5  # de lado, el motor tambien ve ristras de numeros
+        elif n == 3 and texto.isalpha() and texto.isupper() and minusculas not in _CORTAS:
+            vale = 0.5  # unas siglas
         elif texto.isalpha() and (texto.isupper() or texto[1:].islower()):
             vale = minusculas in _CORTAS or n >= 4 and re.search("[aeiouáéíóú]", minusculas) and not _IMPOSIBLE.search(minusculas)
         else:
             vale = _CIFRA.fullmatch(texto) or _CLAVE.fullmatch(texto)
         todas += n
         bien += n * (vale if isinstance(vale, float) else bool(vale))
-    return bien / todas if todas else 0
+    # Entre mucho ruido, lo que parece una palabra suele ser casualidad.
+    return bien / todas * (0.3 if _es_ruido(renglones) else 1) if todas else 0
+
+
+def _es_ruido(renglones: list[_Linea]) -> bool:
+    """Casi todo son signos y letras sueltas. Una lista de siglas no lo es."""
+    textos = [w[4].strip(".,;:()[]\"'«»“”") for r in renglones for w in r]
+    buenos = sum(t.lower() in _CORTAS or len(t) >= 3 and re.fullmatch(r"[\w.,:/$%-]+", t) is not None for t in textos)
+    return buenos < 0.5 * len(textos)
 
 
 # --------------------------------------------------------------------------

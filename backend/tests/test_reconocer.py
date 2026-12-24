@@ -273,11 +273,31 @@ class TestLeer:
 
 
     @pytest.mark.parametrize("giro", [0, 90])
-    def test_hoja_de_numeros(self, completo, giro):
+    @pytest.mark.parametrize("fila", ["{0:02}/03/2026   {1:,.2f}   {2:,.2f}   {3:,.2f}", "{0:06}   {1:.2f}   {2:.2f}   {3:.2f}", "{0:03}   {1:.0f}   {2:.0f}   {3:.0f}"])
+    def test_hoja_de_numeros(self, completo, giro, fila):
         """Un balance: casi nada son palabras, y derecho se lee perfecto."""
-        filas = [f"{i + 1:02}/03/2026   {1234.5 * (i + 3):,.2f}   {987.65 * (i + 7):,.2f}   {(i + 11) * 4321.1:,.2f}" for i in range(20)]
+        filas = [fila.format(i + 1, 1234.5 * (i + 3), 987.65 * (i + 7), (i + 11) * 4321.1) for i in range(20)]
         texto = _texto(completo(_escaneo(_hoja(filas, giro=giro)).tobytes())).split()
         assert sum(n in texto for f in filas for n in f.split()) >= 76
+
+    def test_hoja_de_siglas(self, completo):
+        """No son palabras, pero tampoco basura."""
+        filas = ["HMO  MEX  GDL  TIJ  MTY  CUN", "LAX  PHX  DFW  JFK  ORD  MIA", "BCN  LHR  CDG  FRA  AMS  FCO"] * 3
+        texto = _texto(completo(_escaneo(_hoja(filas)).tobytes())).split()
+        assert sum(s in texto for f in filas for s in f.split()) >= 48
+
+    def test_garabatos(self, pedir):
+        """De un dibujo no sale texto."""
+        import random
+
+        azar = random.Random(4)
+        d = fitz.open()
+        p = d.new_page()
+        for _ in range(60):
+            x, y = azar.uniform(60, 500), azar.uniform(60, 700)
+            p.draw_bezier((x, y), (x + azar.uniform(-40, 60), y - 30), (x + 20, y + azar.uniform(-30, 40)), (x + 50, y + 8), width=1.5)
+        lineas = pedir("reconocer", d.tobytes(), paginas="1")["paginas"][0]["lineas"]
+        assert lineas == []
 
     @pytest.mark.parametrize("giro", [90, 180, 270])
     @pytest.mark.parametrize("frases", [["ANEXO 1"], ["CONTRATO DE", "ARRENDAMIENTO"], ["RECIBO DE PAGO", "Total: 450"]])
